@@ -8,13 +8,15 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"github.com/zsltg/rdb/core"
+	"github.com/zsltg/rdb/parser"
 
 	"github.com/zsltg/iq/internal/numfmt"
 	"github.com/zsltg/iq/internal/query"
 )
 
-// The dumps in testdata/rdb come from real servers: redis:8.10.3 (RDB version 15)
-// and valkey/valkey-bundle:9.1.4 (Valkey 9.1.3 with valkey-json, RDB version 80).
+// The dumps in testdata/rdb come from real servers: redis:8.10.3 (RDB version 15),
+// valkey/valkey-bundle:9.1.4 (Valkey 9.1.3 with valkey-json, RDB version 80) and
+// valkey/valkey-bundle:9.2.0 (Valkey 9.2.0 with valkey-json, RDB version 81).
 // cases/redis8_valkey9.sh in the branch feat/rdb-v13-v15-valkey of
 // github.com/zsltg/rdb makes them again.
 
@@ -87,6 +89,7 @@ func TestRDBRealDumps(t *testing.T) {
 	}{
 		{name: "redis 8.10", file: "redis-8.10.rdb", want: append(append([]query.Record{}, commonDumpRecords...), redisOnly...)},
 		{name: "valkey 9.1", file: "valkey-9.1.rdb", want: commonDumpRecords},
+		{name: "valkey 9.2", file: "valkey-9.2.rdb", want: commonDumpRecords},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -125,6 +128,7 @@ func TestRDBRealDumpKeyCount(t *testing.T) {
 	}{
 		{file: "redis-8.10.rdb", want: len(commonDumpRecords) + 3}, // tmpl:a, tmpl:b, stream:idmp
 		{file: "valkey-9.1.rdb", want: len(commonDumpRecords)},
+		{file: "valkey-9.2.rdb", want: len(commonDumpRecords)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.file, func(t *testing.T) {
@@ -141,8 +145,32 @@ func TestRDBUnsupportedTypeStopsRead(t *testing.T) {
 		`of Redis RDB version 15, which the decoder does not read`)
 }
 
+// TestRDBPathHashStopsRead checks that a Valkey 9.2 path hash stops the read.
+// iq has no record form for it.
+func TestRDBPathHashStopsRead(t *testing.T) {
+	st := openTestdataRDB(t, "valkey-9.2-path-hash.rdb")
+	require.Equal(t, FormatRDB, st.format)
+	err := st.TypedScan(context.Background(), func([]query.Record) error { return nil })
+	require.ErrorIs(t, err, ErrUnsupportedType)
+	require.EqualError(t, err, `read key "ph:one": unsupported redis type "pathhash"`)
+}
+
+// TestRDBCompressedDumpRefused checks that detection sends a Valkey dump with
+// whole-file compression to the decoder and that the decoder refuses it.
+func TestRDBCompressedDumpRefused(t *testing.T) {
+	st := openTestdataRDB(t, "valkey-9.2-lz4.rdb")
+	require.Equal(t, FormatRDB, st.format)
+	err := st.TypedScan(context.Background(), func([]query.Record) error { return nil })
+	require.ErrorIs(t, err, parser.ErrCompressedRDB)
+	require.EqualError(t, err, `parse rdb: compressed RDB file: the file is a Valkey RDB with whole-file `+
+		`compression (VCS envelope, written with rdbcompression lz4 or zstd), which the decoder does not read: `+
+		`save it again with rdbcompression yes`)
+}
+
 func TestDetectValkeyMagic(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("testdata", "rdb", "valkey-9.1.rdb"))
+	require.NoError(t, err)
+	data92, err := os.ReadFile(filepath.Join("testdata", "rdb", "valkey-9.2.rdb"))
 	require.NoError(t, err)
 	tests := []struct {
 		name    string
@@ -150,7 +178,10 @@ func TestDetectValkeyMagic(t *testing.T) {
 		want    Format
 	}{
 		{name: "valkey 9 dump", content: data, want: FormatRDB},
+		{name: "valkey 9.2 dump", content: data92, want: FormatRDB},
 		{name: "valkey header alone", content: []byte("VALKEY080"), want: FormatRDB},
+		{name: "valkey 81 header alone", content: []byte("VALKEY081"), want: FormatRDB},
+		{name: "valkey compression envelope alone", content: []byte("VCS\x01"), want: FormatRDB},
 		{name: "redis header alone", content: []byte("REDIS0015"), want: FormatRDB},
 	}
 	for _, tt := range tests {
@@ -158,6 +189,25 @@ func TestDetectValkeyMagic(t *testing.T) {
 			f, err := DetectFormat(writeDump(t, "dump.bin", tt.content, ""))
 			require.NoError(t, err)
 			require.Equal(t, tt.want, f)
+		})
+	}
+}
+
+// TestDetectVCSWithoutEnvelopeVersion checks that VCS without the envelope
+// version byte 0x01 is not an RDB file.
+func TestDetectVCSWithoutEnvelopeVersion(t *testing.T) {
+	tests := []struct {
+		name    string
+		content []byte
+	}{
+		{name: "text after VCS", content: []byte("VCS: x\n")},
+		{name: "other envelope version", content: []byte("VCS\x02")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f, err := DetectFormat(writeDump(t, "dump.bin", tt.content, ""))
+			require.Error(t, err)
+			require.NotEqual(t, FormatRDB, f)
 		})
 	}
 }

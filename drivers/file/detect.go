@@ -133,8 +133,10 @@ func SupportedFormats() []FormatInfo {
 }
 
 // rdbMagics are the signatures that an RDB file opens with. Redis writes REDIS.
-// Valkey 9 and later write VALKEY for its own RDB versions (80 and up).
-var rdbMagics = [][]byte{[]byte("REDIS"), []byte("VALKEY")}
+// Valkey 9 and later write VALKEY for its own RDB versions (80 and up). Valkey 9.2
+// writes VCS and the envelope version 1 for whole-file compression. The decoder
+// refuses that file with a clear error, so detection sends it to the decoder.
+var rdbMagics = [][]byte{[]byte("REDIS"), []byte("VALKEY"), []byte("VCS\x01")}
 
 // hasRDBMagic reports whether head opens with an RDB signature.
 func hasRDBMagic(head []byte) bool {
