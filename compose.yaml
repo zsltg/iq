@@ -23,6 +23,43 @@ services:
       timeout: 3s
       retries: 5
 
+  # A Redis cluster of three primaries in one container, for the end-to-end test
+  # that iq refuses a server in cluster mode (e2e TestLiveRedisClusterRefused). Only
+  # the node on port 7000 is published: iq must stop at that node and never follow a
+  # redirect. The command seeds ten keys across the slots and the ACL user reader
+  # (password reader-test-only), who may read book:* keys and run PING. The file
+  # /tmp/ready marks the end of the setup.
+  redis-cluster:
+    image: redis:8.10.3@sha256:1f88291b4c57bdf249f02eb085a8669889b2d2954e91d4de5118a5da6b78dd53
+    container_name: iq-redis-cluster
+    ports:
+      - "7000:7000"
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        for port in 7000 7001 7002; do
+          redis-server --port "$$port" --cluster-enabled yes --cluster-config-file "nodes-$$port.conf" \
+            --save "" --appendonly no --daemonize yes
+        done
+        for port in 7000 7001 7002; do
+          until redis-cli -p "$$port" ping >/dev/null 2>&1; do sleep 0.2; done
+        done
+        redis-cli --cluster create 127.0.0.1:7000 127.0.0.1:7001 127.0.0.1:7002 --cluster-replicas 0 --cluster-yes
+        until redis-cli -p 7000 cluster info | grep -q cluster_state:ok; do sleep 0.2; done
+        for i in 0 1 2 3 4 5 6 7 8 9; do redis-cli -c -p 7000 set "book:$$i" "title $$i" >/dev/null; done
+        for port in 7000 7001 7002; do
+          redis-cli -p "$$port" acl setuser reader on '>reader-test-only' '~book:*' '+@read' '+ping' >/dev/null
+        done
+        touch /tmp/ready
+        exec sleep infinity
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/ready"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
   # MongoDB 8.3 and 9.0 do not start on Linux kernel 6.19 or newer (SERVER-121912).
   # The CI runners and current developer hosts run such a kernel, so the image stays
   # on 8.2. renovate.json holds it below 8.3.

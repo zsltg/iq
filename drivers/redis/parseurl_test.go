@@ -22,7 +22,7 @@ func TestParseURLHidesPassword(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := parseURL(tc.uri)
+			_, err := parseURL(redisLabel, tc.uri)
 			require.ErrorIs(t, err, ErrInvalidURI)
 			require.NotContains(t, err.Error(), "dummysecret")
 			if tc.wantHint {
@@ -35,7 +35,7 @@ func TestParseURLHidesPassword(t *testing.T) {
 }
 
 func TestParseURLValid(t *testing.T) {
-	opts, err := parseURL("redis://u:p@host:6379/0")
+	opts, err := parseURL(redisLabel, "redis://u:p@host:6379/0")
 	require.NoError(t, err)
 	require.Equal(t, "host:6379", opts.Addr)
 }

@@ -36,6 +36,10 @@ build (the module version), and `dev+<commit>` for an untagged build.
   13 the Redis driver's, 12 e2e, so data seeded into DB 0 survives a run.
 - Live e2e round-trips (`e2e/live_test.go`) run only when `IQ_REDIS_URL` /
   `IQ_MONGO_URL` are set, no localhost fallback.
+- The e2e flow that proves iq refuses a Redis cluster runs only when
+  `IQ_REDIS_CLUSTER_URL` names node 7000 of the `redis-cluster` compose service
+  (`docker compose up -d --wait redis-cluster`). That service runs three cluster
+  nodes in one container and seeds ten keys and a read-only ACL user.
 
 ## Benchmarks
 
@@ -183,9 +187,9 @@ Full `make cover` includes the `e2e` package and its binary build.
 Run either command after relevant changes.
 On the same tree with the same backend configuration, a passing full `make cover` needs no separate `make e2e` run.
 
-The optional live flows need `IQ_REDIS_URL` and `IQ_MONGO_URL` to point at running backends.
+The optional live flows need `IQ_REDIS_URL`, `IQ_MONGO_URL` and `IQ_REDIS_CLUSTER_URL` to point at running backends.
 Each flow skips when its variable is unset. There is no localhost fallback.
-For live coverage, configure both variables as described in [Test backends](#test-backends) before either command.
+For live coverage, configure the three variables as described in [Test backends](#test-backends) before either command.
 Report any skipped live flows. The entire `e2e` package skips under `-short`.
 
 ### Capability gate (`scripts/capabilities.sh`)

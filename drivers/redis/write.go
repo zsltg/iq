@@ -26,7 +26,7 @@ var utf8Guard = query.UTF8Guard{Driver: "redis"}
 // discretely through the pipeline and is never concatenated into a command
 // string.
 func (s *Store) Put(ctx context.Context, batch []query.Record, mode query.WriteMode) (query.WriteStat, error) {
-	if err := query.CheckForms("redis", query.FormJSON, batch); err != nil {
+	if err := query.CheckForms(s.label, query.FormJSON, batch); err != nil {
 		return query.WriteStat{}, err
 	}
 	if len(batch) == 0 {
@@ -54,7 +54,7 @@ func (s *Store) putUpsert(ctx context.Context, batch []query.Record) (query.Writ
 		return nil
 	})
 	if err != nil {
-		return query.WriteStat{}, fmt.Errorf("redis write: %w", err)
+		return query.WriteStat{}, fmt.Errorf("%s write: %w", s.label, err)
 	}
 	return countReplaced(dels), nil
 }
@@ -118,7 +118,7 @@ func (s *Store) pipeExists(ctx context.Context, batch []query.Record) ([]*goredi
 		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("redis exists: %w", err)
+		return nil, fmt.Errorf("%s exists: %w", s.label, err)
 	}
 	return exists, nil
 }
@@ -141,7 +141,7 @@ func (s *Store) writeAbsent(ctx context.Context, batch []query.Record, exists []
 		return nil
 	})
 	if err != nil {
-		return query.WriteStat{}, fmt.Errorf("redis write: %w", err)
+		return query.WriteStat{}, fmt.Errorf("%s write: %w", s.label, err)
 	}
 	return stat, nil
 }
@@ -429,7 +429,7 @@ func infinityScore(s string) (float64, error) {
 // `iq data drop` rejects a Redis target through the absent capability.
 func (s *Store) Clear(ctx context.Context) error {
 	if err := s.client.FlushDB(ctx).Err(); err != nil {
-		return fmt.Errorf("redis flushdb: %w", err)
+		return fmt.Errorf("%s flushdb: %w", s.label, err)
 	}
 	return nil
 }
@@ -443,7 +443,7 @@ func (s *Store) Delete(ctx context.Context, keys []string) (query.DeleteStat, er
 	for chunk := range slices.Chunk(keys, s.pageSize) {
 		n, err := s.client.Del(ctx, chunk...).Result()
 		if err != nil {
-			return query.DeleteStat{}, fmt.Errorf("redis del: %w", err)
+			return query.DeleteStat{}, fmt.Errorf("%s del: %w", s.label, err)
 		}
 		stat.Deleted += int(n)
 		stat.Missing += len(chunk) - int(n)

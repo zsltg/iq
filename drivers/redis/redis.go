@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"strconv"
 	"strings"
 
 	goredis "github.com/redis/go-redis/v9"
@@ -25,9 +26,15 @@ type noopLogger struct{}
 
 func (noopLogger) Printf(_ context.Context, _ string, _ ...any) {}
 
+// redisLabel is the backend name that error messages use for a redis:// or
+// rediss:// source.
+const redisLabel = "redis"
+
 // Store is a query.Store backed by Redis.
 type Store struct {
 	client *goredis.Client
+	// label is the backend name in error messages, for example "redis".
+	label string
 	// pageSize bounds how many keys ScanBatches accumulates before fetching and
 	// handing off a page, so streaming memory stays O(pageSize). It defaults
 	// to scanCount. Tests lower it to exercise multi-page behavior.
@@ -41,20 +48,38 @@ type Store struct {
 }
 
 // ErrInvalidURI reports a connection URI that go-redis cannot parse.
-var ErrInvalidURI = errors.New("parse redis url: the connection URI is not valid")
+var ErrInvalidURI = errors.New("the connection URI is not valid")
+
+// ErrClusterMode reports a server that runs in cluster mode. Each node of a
+// cluster holds only a part of the keys, and iq reads only the node that the
+// source names. So a scan would be incomplete, and iq refuses the server.
+var ErrClusterMode = errors.New("the server runs in cluster mode, which iq does not support yet. " +
+	"A scan would read only the keys of one node. Connect to a server that does not run in cluster mode")
+
+// ErrSentinelMode reports a Redis Sentinel. A Sentinel monitors the servers and
+// holds no keys of its own.
+var ErrSentinelMode = errors.New("the server is a Sentinel, which holds no keys. " +
+	"Connect to the primary server that the Sentinel names")
+
+// ErrUnknownMode reports a server that does not say that it runs in standalone
+// mode. Examples are a server that is older than Redis 7.0 and a proxy that does
+// not answer HELLO. iq cannot tell whether a scan of such a server is complete.
+var ErrUnknownMode = errors.New("the server does not report standalone mode in its HELLO reply, " +
+	"so iq cannot tell whether a scan would be complete. " +
+	"Connect to a Redis 7.0 or later or a Valkey server that does not run in cluster mode")
 
 // parseURL parses a redis:// connection URI. The go-redis parse error can quote
 // a part of the password, for example after an unescaped slash. So this function
 // drops that error text and returns ErrInvalidURI. It adds a hint about
 // percent-encoding only when the URI seems to hold a password that was not read
-// as userinfo.
-func parseURL(uri string) (*goredis.Options, error) {
+// as userinfo. The label names the backend in the message.
+func parseURL(label, uri string) (*goredis.Options, error) {
 	opts, err := goredis.ParseURL(uri)
 	if err != nil {
 		if looksLikeUnreadPassword(uri) {
-			return nil, fmt.Errorf("%w (percent-encode special characters in the password)", ErrInvalidURI)
+			return nil, fmt.Errorf("parse %s url: %w (percent-encode special characters in the password)", label, ErrInvalidURI)
 		}
-		return nil, ErrInvalidURI
+		return nil, fmt.Errorf("parse %s url: %w", label, ErrInvalidURI)
 	}
 	return opts, nil
 }
@@ -70,12 +95,15 @@ func looksLikeUnreadPassword(uri string) bool {
 }
 
 // Open connects to the Redis server named by a redis:// URL. A PING fails fast on a
-// bad URL or an unreachable server, at startup and not on the first query. If trace
-// is non-nil, the driver logs every later command to it (the CLI's --verbose trace).
-// The startup PING is not traced, because the hook attaches after it succeeds. dec
-// sets how the filter sees RedisJSON fractional numbers.
+// bad URL or an unreachable server, at startup and not on the first query. Open
+// then refuses a server that does not run in standalone mode (see verifyServer).
+// If trace is non-nil, the driver logs every later command to it (the CLI's
+// --verbose trace). The startup commands are not traced, because the hook
+// attaches after they succeed. dec sets how the filter sees RedisJSON fractional
+// numbers.
 func Open(ctx context.Context, url string, trace io.Writer, dec numfmt.DecimalMode) (*Store, error) {
-	opts, err := parseURL(url)
+	label := redisLabel
+	opts, err := parseURL(label, url)
 	if err != nil {
 		return nil, err
 	}
@@ -85,14 +113,87 @@ func Open(ctx context.Context, url string, trace io.Writer, dec numfmt.DecimalMo
 		opts.Protocol = 2
 	}
 	client := goredis.NewClient(opts)
-	if err := client.Ping(ctx).Err(); err != nil {
+	if err := verifyServer(ctx, client, label, opts.Protocol); err != nil {
 		_ = client.Close()
-		return nil, fmt.Errorf("connect redis: %w", err)
+		return nil, err
 	}
 	if trace != nil {
 		client.AddHook(newTraceHook(trace))
 	}
-	return &Store{client: client, pageSize: scanCount, decimal: dec, limits: defaultLimits()}, nil
+	return &Store{client: client, label: label, pageSize: scanCount, decimal: dec, limits: defaultLimits()}, nil
+}
+
+// verifyServer sends PING, then HELLO, and accepts only a server whose HELLO
+// reply has the mode "standalone". A server in cluster mode holds only a part of
+// the keys, so a scan of it would be incomplete without an error.
+//
+// HELLO and not INFO, because an ACL user with read rights only can run HELLO,
+// while INFO and CLUSTER INFO give NOPERM. HELLO carries the protocol version of
+// the client (2 or 3), so the connection keeps its protocol: a HELLO without a
+// version switches a Dragonfly connection to RESP2. An error reply to HELLO
+// proves nothing about the mode, so it refuses the server too. A connection error
+// stays a connection error.
+func verifyServer(ctx context.Context, client *goredis.Client, label string, protocol int) error {
+	if err := client.Ping(ctx).Err(); err != nil {
+		return fmt.Errorf("connect %s: %w", label, err)
+	}
+	reply, err := client.Do(ctx, "HELLO", strconv.Itoa(protocol)).Result()
+	if err != nil {
+		if _, isReply := errors.AsType[goredis.Error](err); isReply {
+			return fmt.Errorf("connect %s: %w", label, ErrUnknownMode)
+		}
+		return fmt.Errorf("connect %s: %w", label, err)
+	}
+	mode := serverMode(reply)
+	if mode == "standalone" {
+		return nil
+	}
+	modeErr, known := modeErrors[mode]
+	if !known {
+		modeErr = ErrUnknownMode
+	}
+	return fmt.Errorf("connect %s: %w", label, modeErr)
+}
+
+// modeErrors maps a HELLO mode other than "standalone" to its refusal. Any other
+// mode gets ErrUnknownMode.
+var modeErrors = map[string]error{
+	"cluster":  ErrClusterMode,
+	"sentinel": ErrSentinelMode,
+}
+
+// serverMode returns the value of the "mode" field of a HELLO reply, or "" if the
+// reply has no such string field. A RESP2 reply is a flat list of names and
+// values. A RESP3 reply is a map. The other values are strings, integers and
+// nested lists, so serverMode reads only the mode.
+func serverMode(reply any) string {
+	switch r := reply.(type) {
+	case []any:
+		for i := 0; i+1 < len(r); i += 2 {
+			if r[i] == "mode" {
+				mode, _ := r[i+1].(string)
+				return mode
+			}
+		}
+	case map[any]any:
+		mode, _ := r["mode"].(string)
+		return mode
+	}
+	return ""
+}
+
+// clusterReply reports whether err is a reply that only a server in cluster mode
+// sends: MOVED, ASK or CLUSTERDOWN. Open refuses such a server, so this is a
+// second line of defense. The caller returns ErrClusterMode in place of the reply,
+// because the reply names the address of another node.
+func clusterReply(err error) bool {
+	if _, moved := goredis.IsMovedError(err); moved {
+		return true
+	}
+	if _, ask := goredis.IsAskError(err); ask {
+		return true
+	}
+	return goredis.IsClusterDownError(err)
 }
 
 // Query forwards args to Redis as a single command and returns the raw result.
@@ -107,8 +208,11 @@ func (s *Store) Query(ctx context.Context, args []string) (any, error) {
 	if errors.Is(err, goredis.Nil) {
 		return nil, nil
 	}
+	if clusterReply(err) {
+		return nil, fmt.Errorf("%s: %w", s.label, ErrClusterMode)
+	}
 	if err != nil {
-		return nil, fmt.Errorf("redis: %w", err)
+		return nil, fmt.Errorf("%s: %w", s.label, err)
 	}
 	return result, nil
 }

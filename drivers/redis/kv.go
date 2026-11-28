@@ -44,8 +44,11 @@ func (s *Store) pipeTypes(ctx context.Context, keys []string) ([]string, error) 
 		}
 		return nil
 	})
+	if clusterReply(err) {
+		return nil, fmt.Errorf("%s type: %w", s.label, ErrClusterMode)
+	}
 	if err != nil {
-		return nil, fmt.Errorf("redis type: %w", err)
+		return nil, fmt.Errorf("%s type: %w", s.label, err)
 	}
 	types := make([]string, len(keys))
 	for i, c := range cmds {
@@ -84,8 +87,11 @@ func (s *Store) readPipelined(ctx context.Context, keys []string, queue func(p g
 	// A pipeline surfaces a per-command error (for example goredis.Nil) through
 	// Pipelined's return. The per-reader normalize handles those errors, so
 	// only a transport error aborts here.
+	if clusterReply(err) {
+		return nil, fmt.Errorf("%s read: %w", s.label, ErrClusterMode)
+	}
 	if err != nil && !errors.Is(err, goredis.Nil) {
-		return nil, fmt.Errorf("redis read: %w", err)
+		return nil, fmt.Errorf("%s read: %w", s.label, err)
 	}
 	return readers, nil
 }
@@ -252,7 +258,7 @@ func (s *Store) walkKeyPages(ctx context.Context, handle func(page []string) err
 		}
 	}
 	if err := iter.Err(); err != nil {
-		return fmt.Errorf("redis scan: %w", err)
+		return fmt.Errorf("%s scan: %w", s.label, err)
 	}
 	return flush()
 }
@@ -265,7 +271,7 @@ func (s *Store) walkKeyPages(ctx context.Context, handle func(page []string) err
 func (s *Store) EstimateCount(ctx context.Context) (int64, error) {
 	n, err := s.client.DBSize(ctx).Result()
 	if err != nil {
-		return 0, fmt.Errorf("redis dbsize: %w", err)
+		return 0, fmt.Errorf("%s dbsize: %w", s.label, err)
 	}
 	return n, nil
 }
