@@ -72,11 +72,33 @@ func TestFormatRedisCmd(t *testing.T) {
 			args: []any{"config", "set", "requirepass", "s3cr3t"},
 			want: "CONFIG <value:3 bytes> <value:11 bytes> <value:6 bytes>",
 		},
+		{
+			// Only a HELLO handshake carries credentials after an AUTH token, so an
+			// "auth" operand of any other command is not treated as a credential.
+			name: "auth operand outside hello is not redacted",
+			args: []any{"SCAN", 0, "match", "auth", "count", 10},
+			want: "SCAN 0 match auth count 10",
+		},
 		{name: "exec has no operands", args: []any{"exec"}, want: "EXEC"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			require.Equal(t, tt.want, formatRedisCmd(tt.args))
+		})
+	}
+}
+
+// TestTraceCommandTables checks every entry of the two command tables, so a
+// removed entry changes what the trace shows.
+func TestTraceCommandTables(t *testing.T) {
+	for name := range traceShownCommands {
+		t.Run(name, func(t *testing.T) {
+			require.Equal(t, name+" k 1", formatRedisCmd([]any{name, "k", "1"}))
+		})
+	}
+	for name := range traceKeyFirstCommands {
+		t.Run(name, func(t *testing.T) {
+			require.Equal(t, name+" k <value:1 bytes>", formatRedisCmd([]any{name, "k", "1"}))
 		})
 	}
 }
