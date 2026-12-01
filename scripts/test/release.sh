@@ -55,7 +55,7 @@ failures=0
 # release script when git-chglog generates that changelog. On success
 # CHANGELOG.md must equal the generated text; on failure it must be unchanged.
 expect() {
-  local got want_file
+  local got want_file old="${5:-$old}"
   printf '%s' "$old" >"$work/repo/CHANGELOG.md"
   printf '%s' "$4" >"$work/generated"
   (cd "$work/repo" && TEST_CHGLOG="$work/generated" bash scripts/release.sh --changelog-only) >"$work/out" 2>&1
@@ -104,6 +104,13 @@ expect changed-header 1 'removes or changes old release sections' "# Changes
 $v3
 $v2
 $v1"
+
+# An old file without a final newline: a changed version heading must not pass.
+expect no-final-newline 1 'removes or changes old release sections' "$header
+## v0.9.0
+body" "$header
+## v0.2.0
+body"
 
 if [[ "$failures" -ne 0 ]]; then
   echo "release tests: $failures failed" >&2
