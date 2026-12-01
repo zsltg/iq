@@ -1212,6 +1212,11 @@ iq --src cache --unbounded 'keys'
 The `--unbounded` / streaming rules match every backend (`.[]`-rooted filters stream in constant
 memory, `keys`/`.`/`map` materialize and require the flag).
 
+`iq` reads only a server in standalone mode, and cluster mode is not supported yet. Each node of a
+cluster holds only a part of the keys, so a scan of one node would miss keys. `iq` refuses a cluster
+node when it opens the source, with exit code 1. It also refuses a Sentinel, and a server or proxy that
+does not report standalone mode in its `HELLO` reply. An ACL user needs the `PING` command (`+ping`).
+
 ### Value encoding
 
 Each fetched Redis value is normalized to JSON by type:

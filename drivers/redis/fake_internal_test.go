@@ -55,6 +55,8 @@ type fakeRedis struct {
 	ints map[string]int64
 	// fail maps the index of a call to the transport error that call returns.
 	fail map[int]error
+	// hello is the reply of HELLO, a []any for RESP2 or a map[any]any for RESP3.
+	hello any
 
 	calls []fakeCall
 }
@@ -67,7 +69,7 @@ func newFakeStore(t *testing.T, f *fakeRedis, pageSize int) *Store {
 	client := goredis.NewClient(&goredis.Options{Addr: "127.0.0.1:1"})
 	t.Cleanup(func() { _ = client.Close() })
 	client.AddHook(f)
-	return &Store{client: client, pageSize: pageSize, decimal: numfmt.DecimalAuto, limits: defaultLimits()}
+	return &Store{client: client, label: redisLabel, pageSize: pageSize, decimal: numfmt.DecimalAuto, limits: defaultLimits()}
 }
 
 // newPipeline returns a pipeline that only queues commands. Its client never
@@ -119,12 +121,24 @@ func (f *fakeRedis) answer(ctx context.Context, piped bool, cmds []goredis.Cmder
 	}
 	var first error
 	for _, c := range cmds {
-		f.reply(c)
+		if !f.replyGeneric(c) {
+			f.reply(c)
+		}
 		if first == nil {
 			first = c.Err()
 		}
 	}
 	return first
+}
+
+// replyGeneric answers a command that go-redis sends as a generic *goredis.Cmd,
+// such as HELLO through Do, with f.hello. It reports whether c was such a command.
+func (f *fakeRedis) replyGeneric(c goredis.Cmder) bool {
+	cmd, generic := c.(*goredis.Cmd)
+	if generic {
+		cmd.SetVal(f.hello)
+	}
+	return generic
 }
 
 // reply fills in the reply of one command.

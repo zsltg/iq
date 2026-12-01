@@ -26,7 +26,7 @@ func TestPutRefusesANativeForm(t *testing.T) {
 				{Key: "plain", Value: map[string]any{"a": 1}},
 				{Key: "typed", Form: tt.form, Value: map[string]any{"a": map[string]any{"N": "1"}}},
 			}
-			stat, err := (&Store{}).Put(context.Background(), batch, query.Upsert)
+			stat, err := (&Store{label: redisLabel}).Put(context.Background(), batch, query.Upsert)
 			require.ErrorContains(t, err, "redis: record \"typed\" has form \""+tt.form.String()+"\"")
 			require.ErrorContains(t, err, "accepts only form \"json\"")
 			require.Equal(t, query.WriteStat{}, stat)

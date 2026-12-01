@@ -677,8 +677,8 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: false
 
-  # Black-box run of the built binary (package e2e). The two live flows need a
-  # backend each and skip when its IQ_*_URL is unset, so they run in two passes with
+  # Black-box run of the built binary (package e2e). The three live flows need a
+  # backend each and skip when its IQ_*_URL is unset, so they run in three passes with
   # a single compose service up at a time.
   e2e:
     needs: changes
@@ -721,6 +721,11 @@ jobs:
           docker compose up -d --wait mongo
           IQ_MONGO_URL=mongodb://localhost:27017/iq_test go test ./e2e/ -run TestLiveMongoRoundTrip
           docker compose stop mongo
+      - name: e2e redis cluster refusal flow
+        run: |
+          docker compose up -d --wait redis-cluster
+          IQ_REDIS_CLUSTER_URL=redis://localhost:7000/0 go test ./e2e/ -run TestLiveRedisClusterRefused
+          docker compose stop redis-cluster
 
   # Builds the release as a snapshot, with no publish and no signature, so that a
   # broken .goreleaser.yaml fails a pull request and not the release. Then checks

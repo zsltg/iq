@@ -181,3 +181,55 @@ func TestLiveMongoRoundTrip(t *testing.T) {
 	require.Zerof(t, code, "exec count after clear failed: %s", stderr)
 	require.Contains(t, out, `"n": 0`)
 }
+
+// clusterRefusal is the error of a command that opens a Redis server in cluster
+// mode.
+const clusterRefusal = "connect redis: the server runs in cluster mode, which iq does not support yet. " +
+	"A scan would read only the keys of one node. Connect to a server that does not run in cluster mode"
+
+// TestLiveRedisClusterRefused proves that iq refuses a node of a Redis cluster.
+// Before the fix, a scan returned the keys of one node and exited 0, and a named
+// read of a key on another node printed a raw MOVED reply. IQ_REDIS_CLUSTER_URL
+// names a node of a seeded cluster: the redis-cluster service of compose.yaml.
+// The ACL user reader of that service may read book:* keys and run PING only, so
+// iq cannot run INFO for that user, and the refusal must still happen.
+func TestLiveRedisClusterRefused(t *testing.T) {
+	base := requireLive(t, "IQ_REDIS_CLUSTER_URL")
+	reader, err := url.Parse(base)
+	require.NoError(t, err)
+	reader.User = url.UserPassword("reader", "reader-test-only")
+	tests := []struct {
+		name string
+		url  string
+	}{
+		{"default user", base},
+		{"read-only ACL user", reader.String()},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			env := []string{"IQ_CONFIG=" + filepath.Join(t.TempDir(), "iq.toml")}
+
+			// add verifies the source, so it refuses the node too. Its failure
+			// message carries no URI, so the test can print it.
+			out, stderr, code := run(t, env, "add", tt.url, "-n", "cl", "--store", "inline")
+			require.Equal(t, 1, code)
+			require.Empty(t, out)
+			require.Equal(t, "iq: verify cl: "+clusterRefusal+" (use --skip-verify to add it anyway)\n", stderr)
+
+			_, stderr, code = run(t, env, "add", tt.url, "-n", "cl", "--store", "inline", "--skip-verify")
+			require.Zerof(t, code, "add --skip-verify failed: %s", stderr)
+
+			for _, args := range [][]string{
+				{"--src", "cl", "--unbounded", "keys | length"},
+				{"--src", "cl", ".[]"},
+				{"--src", "cl", `.["book:1"]`},
+				{"--src", "cl", "exec", "GET", "book:1"},
+			} {
+				out, stderr, code := run(t, env, args...)
+				require.Equalf(t, 1, code, "iq %v", args)
+				require.Emptyf(t, out, "iq %v", args)
+				require.Equalf(t, "iq: "+clusterRefusal+"\n", stderr, "iq %v", args)
+			}
+		})
+	}
+}
