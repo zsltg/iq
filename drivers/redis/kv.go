@@ -98,10 +98,15 @@ func (s *Store) readPipelined(ctx context.Context, keys []string, queue func(p g
 
 // normalizeAll normalizes each reader and returns the present values keyed by
 // key name. A key that is not there is left out. A reader error names its key.
+// A cluster reply from a later paged request becomes ErrClusterMode, so the
+// message does not show the address of another node.
 func normalizeAll(keys []string, readers []reader) (map[string]any, error) {
 	out := make(map[string]any, len(keys))
 	for i, k := range keys {
 		v, present, err := readers[i].normalize()
+		if clusterReply(err) {
+			return nil, fmt.Errorf("read key %q: %w", k, ErrClusterMode)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("read key %q: %w", k, err)
 		}

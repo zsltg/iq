@@ -263,3 +263,50 @@ func TestOtherReplyErrorPassesThrough(t *testing.T) {
 	require.NotErrorIs(t, err, ErrClusterMode)
 	require.EqualError(t, err, "redis: WRONGTYPE Operation against a key holding the wrong kind of value")
 }
+
+// stubReader is a reader that returns a fixed result.
+type stubReader struct {
+	val     any
+	present bool
+	err     error
+}
+
+func (r stubReader) normalize() (any, bool, error) { return r.val, r.present, r.err }
+
+// TestNormalizeAllMapsClusterReply proves that a cluster reply from a later
+// paged request becomes ErrClusterMode without the address of another node, and
+// that other results pass through unchanged.
+func TestNormalizeAllMapsClusterReply(t *testing.T) {
+	tests := []struct {
+		name    string
+		r       stubReader
+		wantErr string
+		cluster bool
+		want    map[string]any
+	}{
+		{"MOVED", stubReader{err: errors.New("MOVED 12439 127.0.0.1:7002")}, `read key "k": ` + ErrClusterMode.Error(), true, nil},
+		{"ASK", stubReader{err: errors.New("ASK 12439 127.0.0.1:7002")}, `read key "k": ` + ErrClusterMode.Error(), true, nil},
+		{"CLUSTERDOWN", stubReader{err: errors.New("CLUSTERDOWN Hash slot not served")}, `read key "k": ` + ErrClusterMode.Error(), true, nil},
+		{"other error keeps its text", stubReader{err: errors.New("boom")}, `read key "k": boom`, false, nil},
+		{"present value", stubReader{val: "v", present: true}, "", false, map[string]any{"k": "v"}},
+		{"missing key", stubReader{present: false}, "", false, map[string]any{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := normalizeAll([]string{"k"}, []reader{tt.r})
+
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+				require.Equal(t, tt.want, got)
+				return
+			}
+			require.EqualError(t, err, tt.wantErr)
+			require.NotContains(t, err.Error(), "127.0.0.1")
+			if tt.cluster {
+				require.ErrorIs(t, err, ErrClusterMode)
+			} else {
+				require.NotErrorIs(t, err, ErrClusterMode)
+			}
+		})
+	}
+}

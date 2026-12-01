@@ -28,7 +28,8 @@ services:
   # the node on port 7000 is published: iq must stop at that node and never follow a
   # redirect. The command seeds ten keys across the slots and the ACL user reader
   # (password reader-test-only), who may read book:* keys and run PING. The file
-  # /tmp/ready marks the end of the setup.
+  # /tmp/ready marks the end of the setup. A restart removes the old cluster files
+  # and starts a fresh cluster.
   redis-cluster:
     image: redis:8.10.3@sha256:1f88291b4c57bdf249f02eb085a8669889b2d2954e91d4de5118a5da6b78dd53
     container_name: iq-redis-cluster
@@ -39,6 +40,7 @@ services:
       - -c
       - |
         set -e
+        rm -f nodes-7000.conf nodes-7001.conf nodes-7002.conf /tmp/ready
         for port in 7000 7001 7002; do
           redis-server --port "$$port" --cluster-enabled yes --cluster-config-file "nodes-$$port.conf" \
             --save "" --appendonly no --daemonize yes
