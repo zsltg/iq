@@ -1,0 +1,9 @@
+{
+  "package": "./drivers/couchbase",
+  "slug": "drivers-couchbase",
+  "status": "failed",
+  "fingerprint": "c44a0e851a2c96cc584e4cb54ba824bb2c111a23a19850b71bccedfd3f18a221",
+  "commit": "708d0d705b90c249c954f410c008cda16b2b05eb",
+  "scannedAt": "2026-12-01T02:52:41Z",
+  "secondsPerMutant": 82
+}

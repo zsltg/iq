@@ -1,0 +1,18 @@
+{
+  "package": "./internal/predicate",
+  "slug": "internal-predicate",
+  "status": "passed",
+  "fingerprint": "5530610f886d8a9fdabf854a54f317cfb0ad4a79adca65c962db184129a4eaca",
+  "commit": "708d0d705b90c249c954f410c008cda16b2b05eb",
+  "scannedAt": "2026-12-01T02:52:41Z",
+  "secondsPerMutant": 0.6,
+  "summary": {
+    "totalMutantsCount": 69,
+    "killedCount": 69,
+    "notCoveredCount": 0,
+    "escapedCount": 0,
+    "errorCount": 0,
+    "skippedCount": 0,
+    "score": 1.0
+  }
+}

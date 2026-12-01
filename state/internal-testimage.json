@@ -1,0 +1,18 @@
+{
+  "package": "./internal/testimage",
+  "slug": "internal-testimage",
+  "status": "passed",
+  "fingerprint": "d9e60316a23da12e7f5eb4f2eb2eec87cdfea92f171f951aa5f72fcefc277d58",
+  "commit": "708d0d705b90c249c954f410c008cda16b2b05eb",
+  "scannedAt": "2026-12-01T02:52:41Z",
+  "secondsPerMutant": 1.1,
+  "summary": {
+    "totalMutantsCount": 31,
+    "killedCount": 31,
+    "notCoveredCount": 0,
+    "escapedCount": 0,
+    "errorCount": 0,
+    "skippedCount": 0,
+    "score": 1.0
+  }
+}

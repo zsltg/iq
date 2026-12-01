@@ -1,0 +1,18 @@
+{
+  "package": "./internal/jqtruth",
+  "slug": "internal-jqtruth",
+  "status": "passed",
+  "fingerprint": "941df4cec4b6c8cdc8ce96a5bc402e00e3ffa778285f3b7b7a8b96786c7004cd",
+  "commit": "708d0d705b90c249c954f410c008cda16b2b05eb",
+  "scannedAt": "2026-12-01T02:52:41Z",
+  "secondsPerMutant": 0.6,
+  "summary": {
+    "totalMutantsCount": 16,
+    "killedCount": 0,
+    "notCoveredCount": 16,
+    "escapedCount": 0,
+    "errorCount": 0,
+    "skippedCount": 0,
+    "score": 0
+  }
+}

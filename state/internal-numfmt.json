@@ -1,0 +1,18 @@
+{
+  "package": "./internal/numfmt",
+  "slug": "internal-numfmt",
+  "status": "passed",
+  "fingerprint": "79dd8606c4ef219cdca1ee32a86f8eb0735b273b29615c087f3e5c691cb1229b",
+  "commit": "708d0d705b90c249c954f410c008cda16b2b05eb",
+  "scannedAt": "2026-12-01T02:52:41Z",
+  "secondsPerMutant": 0.5,
+  "summary": {
+    "totalMutantsCount": 134,
+    "killedCount": 128,
+    "notCoveredCount": 0,
+    "escapedCount": 6,
+    "errorCount": 0,
+    "skippedCount": 0,
+    "score": 0.9552238805970149
+  }
+}

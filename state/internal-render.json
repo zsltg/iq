@@ -1,0 +1,18 @@
+{
+  "package": "./internal/render",
+  "slug": "internal-render",
+  "status": "passed",
+  "fingerprint": "c8d4719a36995140381ee0e79efe59186ac8a7527f3162a471b9181f9d24ca6b",
+  "commit": "708d0d705b90c249c954f410c008cda16b2b05eb",
+  "scannedAt": "2026-12-01T02:52:41Z",
+  "secondsPerMutant": 0.8,
+  "summary": {
+    "totalMutantsCount": 28,
+    "killedCount": 27,
+    "notCoveredCount": 0,
+    "escapedCount": 1,
+    "errorCount": 0,
+    "skippedCount": 0,
+    "score": 0.9642857142857143
+  }
+}

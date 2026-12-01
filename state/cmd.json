@@ -1,0 +1,18 @@
+{
+  "package": "./cmd",
+  "slug": "cmd",
+  "status": "passed",
+  "fingerprint": "bbd1e7c4456c2b539bfefdf5f9eece34f9fc566ecd59bc1a07f2a948012cce9e",
+  "commit": "708d0d705b90c249c954f410c008cda16b2b05eb",
+  "scannedAt": "2026-12-01T02:52:41Z",
+  "secondsPerMutant": 20.2,
+  "summary": {
+    "totalMutantsCount": 7516,
+    "killedCount": 6831,
+    "notCoveredCount": 339,
+    "escapedCount": 321,
+    "errorCount": 0,
+    "skippedCount": 25,
+    "score": 0.9551174496644296
+  }
+}
