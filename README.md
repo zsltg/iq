@@ -462,6 +462,7 @@ further backends slot in behind the same port. The
 | `neo4j`         | [Neo4j](https://neo4j.com/docs/)                                         | 5.x                                |
 | `opensearch`    | [OpenSearch](https://opensearch.org/docs/)                               | 2.x, 3.x                           |
 | `redis`         | [Redis](https://redis.io/docs/)                                          | 7.0+                               |
+| `valkey`        | [Valkey](https://valkey.io/)                                             | 9.x                                |
 
 The Versions column lists the range of backend server versions the bundled client library
 supports.

@@ -16,10 +16,13 @@ import (
 type traceHook struct {
 	mu sync.Mutex
 	w  io.Writer
+	// label names the backend in the line prefix, for example "valkey> ".
+	label string
 }
 
-// newTraceHook returns a hook that writes each command to w.
-func newTraceHook(w io.Writer) *traceHook { return &traceHook{w: w} }
+// newTraceHook returns a hook that writes each command to w under the prompt of
+// label.
+func newTraceHook(w io.Writer, label string) *traceHook { return &traceHook{w: w, label: label} }
 
 // DialHook passes through: connection dialing is not part of the query trace.
 func (h *traceHook) DialHook(next goredis.DialHook) goredis.DialHook { return next }
@@ -46,7 +49,7 @@ func (h *traceHook) ProcessPipelineHook(next goredis.ProcessPipelineHook) goredi
 func (h *traceHook) log(cmd goredis.Cmder) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	_, _ = fmt.Fprintf(h.w, "redis> %s\n", formatRedisCmd(cmd.Args()))
+	_, _ = fmt.Fprintf(h.w, "%s> %s\n", h.label, formatRedisCmd(cmd.Args()))
 }
 
 // formatRedisCmd renders the args of a command as an uppercased command name

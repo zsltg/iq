@@ -61,7 +61,20 @@ func withMongoTarget(raw, db, coll string) (string, error) {
 }
 
 func TestLiveRedisRoundTrip(t *testing.T) {
-	base := requireLive(t, "IQ_REDIS_URL")
+	liveKeyValueRoundTrip(t, requireLive(t, "IQ_REDIS_URL"))
+}
+
+// TestLiveValkeyRoundTrip runs the Redis flow through a valkey:// source.
+// IQ_VALKEY_URL names a Valkey server with a valkey:// or valkeys:// URI.
+func TestLiveValkeyRoundTrip(t *testing.T) {
+	liveKeyValueRoundTrip(t, requireLive(t, "IQ_VALKEY_URL"))
+}
+
+// liveKeyValueRoundTrip registers the base URI on its reserved DB, writes a typed
+// dump into it, reads it back, deletes a key, and clears the DB. Redis and Valkey
+// share the flow because they share the driver.
+func liveKeyValueRoundTrip(t *testing.T, base string) {
+	t.Helper()
 	redisURL, err := withRedisDB(base, e2eRedisDB)
 	require.NoError(t, err)
 
@@ -77,7 +90,7 @@ func TestLiveRedisRoundTrip(t *testing.T) {
 	), 0o600))
 
 	// add echoes the URI, so its failure message must not. The rest carry only handles.
-	// --store inline: IQ_REDIS_URL and IQ_MONGO_URL can carry a password, and a test
+	// --store inline: the IQ_*_URL variables can carry a password, and a test
 	// must not write it to the real OS keyring.
 	if _, stderr, code := run(t, env, "add", redisURL, "-n", "rlive", "--store", "inline"); code != 0 {
 		t.Fatalf("add rlive failed: %s", stderr)

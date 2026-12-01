@@ -7,6 +7,8 @@ icon: material/sitemap-outline
 A Go command-line tool that runs [jq](https://jqlang.github.io/jq/) filters
 against NoSQL databases. The URI scheme chooses the backend. The query
 core is driver-agnostic, so further backends slot in behind the same port.
+Two schemes can share one adapter. OpenSearch uses the Elasticsearch adapter, and Valkey uses the
+Redis adapter.
 
 The filter is both the transform and the key selector. Its top-level paths name the keys to
 fetch, so a normal query reads a bounded set of keys. A `.[]`-rooted filter streams the

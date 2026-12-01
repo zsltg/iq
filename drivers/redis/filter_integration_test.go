@@ -183,12 +183,13 @@ func TestScanFilteredHonorsDecimalMode(t *testing.T) {
 
 // TestScanFilteredRejectsUnsupportedType pins that a filtered scan fails fast on
 // a type with no frozen JSON encoding, exactly as an unfiltered read does. It
-// does not skip the key silently.
+// does not skip the key silently. The key is a bloom filter, a module type
+// that both Redis and the Valkey bundle ship.
 func TestScanFilteredRejectsUnsupportedType(t *testing.T) {
 	store := openIntegration(t)
 	ctx := context.Background()
 	flushKeyspace(t, store)
-	mustQuery(t, store, "TS.ADD", "iq:test:ts", "*", "1")
+	mustQuery(t, store, "BF.ADD", "iq:test:bf", "item")
 
 	err := store.ScanFiltered(ctx, predicate.Exists{Path: []string{"a"}}, func(map[string]any) error {
 		return nil

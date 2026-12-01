@@ -235,7 +235,7 @@ func opensAreEnough(rawURL string) bool {
 
 // healthArgs returns the cheapest round-trip command for the URL's backend.
 func healthArgs(rawURL string) []string {
-	switch driverName(rawURL) {
+	switch driverFamily(rawURL) {
 	case "redis":
 		return []string{"PING"}
 	case "cassandra":

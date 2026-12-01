@@ -113,15 +113,17 @@ func TestGetDeduplicatesKeys(t *testing.T) {
 func TestGetRejectsUnsupportedType(t *testing.T) {
 	store := openIntegration(t)
 	ctx := context.Background()
-	// A time-series key (TSDB-TYPE) has no frozen JSON encoding, so a named read
-	// of it must fail fast rather than guess. Remove it so a later scan is clean.
-	_, err := store.Query(ctx, []string{"DEL", "iq:test:ts"})
+	// A bloom filter key has no frozen JSON encoding, so a named read of it must
+	// fail fast rather than guess. Redis (MBbloom--) and the Valkey bundle
+	// (bloomfltr) both ship the bloom module, so the test runs on both servers.
+	// Remove the key so a later scan is clean.
+	_, err := store.Query(ctx, []string{"DEL", "iq:test:bf"})
 	require.NoError(t, err)
-	_, err = store.Query(ctx, []string{"TS.ADD", "iq:test:ts", "*", "1"})
+	_, err = store.Query(ctx, []string{"BF.ADD", "iq:test:bf", "item"})
 	require.NoError(t, err)
-	t.Cleanup(func() { _, _ = store.Query(ctx, []string{"DEL", "iq:test:ts"}) })
+	t.Cleanup(func() { _, _ = store.Query(ctx, []string{"DEL", "iq:test:bf"}) })
 
-	_, err = store.Get(ctx, []string{"iq:test:ts"})
+	_, err = store.Get(ctx, []string{"iq:test:bf"})
 
 	require.Error(t, err)
 	require.ErrorContains(t, err, "unsupported redis type")

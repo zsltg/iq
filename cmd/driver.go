@@ -345,6 +345,26 @@ var drivers = []driver{
 		explainDelete: iqredis.ExplainDelete,
 	},
 	{
+		name: "valkey",
+		// Valkey is a fork of Redis and keeps its port and its numeric database
+		// path.
+		shape:    endpointShape{defaultPort: "6379", path: pathDBIndex},
+		desc:     "Valkey key-value store",
+		schemes:  []string{"valkey", "valkeys"},
+		doc:      "https://valkey.io/",
+		versions: "9.x",
+		// Valkey shares the Redis driver. The adapter maps the valkey schemes to
+		// the redis schemes and names the backend valkey in its messages.
+		open: func(ctx context.Context, cfg *config) (store, error) {
+			return iqredis.Open(ctx, cfg.url, cfg.trace, cfg.decimalMode)
+		},
+		explainPlan:   withoutURI(iqredis.ExplainPlan),
+		explainWrite:  iqredis.ExplainWrite,
+		explainClear:  iqredis.ExplainClear,
+		explainDrop:   iqredis.ExplainDrop,
+		explainDelete: iqredis.ExplainDelete,
+	},
+	{
 		name:       "file",
 		desc:       "Local dump file, read-only",
 		schemes:    []string{"file"},
@@ -409,6 +429,19 @@ func driverName(url string) string {
 	scheme := schemeOf(url)
 	if d, ok := driverForScheme(scheme); ok {
 		return d.name
+	}
+	return scheme
+}
+
+// driverFamily returns the driver family for a connection URL: the canonical
+// name of the adapter that serves it. Valkey shares the Redis adapter and
+// OpenSearch shares the Elasticsearch adapter, so a command that dispatches on
+// the adapter (ping, inspect) reads the family and not the name. An unknown or
+// schemeless URL falls back to its raw scheme, as driverName does.
+func driverFamily(url string) string {
+	scheme := schemeOf(url)
+	if d, ok := driverForScheme(scheme); ok {
+		return d.family()
 	}
 	return scheme
 }

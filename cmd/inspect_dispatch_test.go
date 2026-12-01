@@ -69,10 +69,11 @@ func TestDispatchInspectDefaultsToMongo(t *testing.T) {
 	require.Equal(t, mongoInspectCmds, listDispatch(t, "nosuch://h"))
 }
 
-// TestDispatchInspectRedisRoutesToInfo pins the Redis entry: both schemes
-// reach the INFO inspector, which runs one INFO with the --only names.
+// TestDispatchInspectRedisRoutesToInfo pins the Redis and Valkey entries: all
+// four schemes reach the INFO inspector, which runs one INFO with the --only
+// names.
 func TestDispatchInspectRedisRoutesToInfo(t *testing.T) {
-	for _, url := range []string{"redis://h:6379/0", "rediss://h:6379/0"} {
+	for _, url := range []string{"redis://h:6379/0", "rediss://h:6379/0", "valkey://h:6379/0", "valkeys://h:6379/0"} {
 		t.Run(url, func(t *testing.T) {
 			st := &fakeStore{}
 			cfg := &config{url: url, source: iqconfig.Source{URL: url}}

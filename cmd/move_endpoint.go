@@ -139,10 +139,14 @@ func writableDriverOf(e endpoint) (driver, bool) {
 }
 
 // family returns the driver family of d. OpenSearch shares the Elasticsearch
-// adapter, so one endpoint can name the same index through either scheme.
+// adapter and Valkey shares the Redis adapter, so one endpoint can name the
+// same container through either scheme.
 func (d driver) family() string {
-	if d.name == "opensearch" {
+	switch d.name {
+	case "opensearch":
 		return "elasticsearch"
+	case "valkey":
+		return "redis"
 	}
 	return d.name
 }

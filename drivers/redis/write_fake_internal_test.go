@@ -105,7 +105,7 @@ func TestQueueWrite(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			p := newPipeline(t)
 
-			err := queueWrite(context.Background(), p, tt.record)
+			err := queueWrite(context.Background(), p, tt.record, redisLabel)
 
 			if tt.wantErr == "" {
 				require.NoError(t, err)

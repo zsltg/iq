@@ -88,7 +88,7 @@ command fails with a clear message rather than emulating what the backend cannot
 | HBase | ✓ | ✓ | ✓ | — |
 | MongoDB | ✓ | ✓ | ✓ | ✓ |
 | Neo4j | ✓ | — | ✓ | ✓ |
-| Redis | ✓ | — | ✓ | ✓ |
+| Redis / Valkey | ✓ | — | ✓ | ✓ |
 | File dumps | — | — | — | — |
 
 `data clear` empties a keyspace and keeps it. `data drop` removes the keyspace itself.
@@ -1296,6 +1296,62 @@ distinguish them from bulk strings.
 `iq inspect` runs `INFO`. `--only` narrows it to sections (`server`, `clients`, `memory`,
 `persistence`, `stats`, `replication`, `cpu`, `keyspace`). With no section, it runs the full `INFO`.
 
+## Valkey
+
+[Valkey](https://valkey.io) is an open-source, in-memory key-value store. It is a fork of Redis.
+
+Valkey is the same driver as Redis behind another scheme. After you register a `valkey://` source
+(`valkeys://` for TLS), `iq` opens the Redis adapter. The Value encoding, Pushdown and Raw commands
+parts of the Redis section apply unchanged. Errors and the `-v` trace say `valkey`, for example
+`connect valkey: ...`.
+
+The database index comes from the URI path (`/0`). The default port is 6379. The local Valkey of
+the compose file listens on port 6380.
+
+```sh { title='Register a Valkey source' }
+iq add -n cache valkey://localhost:6380/0
+```
+```sh { title='Register a Valkey source over TLS' }
+iq add -n cache valkeys://valkey.example.com:6379/0
+```
+
+The tests run on Valkey 9.1 and 9.2, with the modules of the `valkey/valkey-bundle` image. Valkey
+8.x is expected to work but is not tested. A valkey-json document reads as type `json`, as a
+RedisJSON document does.
+
+### Raw commands
+
+`iq exec` works as for Redis. It also passes the commands of the valkey-search and valkey-json
+modules through. These examples use a source named `cache` and an index `books-idx` on hashes
+with the prefix `book:`:
+
+```sh { title='Search the index for books from 2016 on, return the title' }
+iq --src cache exec FT.SEARCH books-idx '@year:[2016 +inf]' RETURN 1 title
+```
+```sh { title='List the keys of the index (match-all needs valkey-search 1.3 or later)' }
+iq --src cache exec FT.SEARCH books-idx '*' NOCONTENT
+```
+```sh { title='Read a JSON document' }
+iq --src cache exec JSON.GET store:profile
+```
+
+### Limits
+
+- Cluster mode is not supported. As for Redis, `iq` refuses a cluster node when it opens the
+  source, with the error `connect valkey: the server runs in cluster mode, ...` and exit code 1.
+- Sentinel is not supported. `iq` refuses a Sentinel when it opens the source.
+- A key of a module type other than JSON stops a scan with an error, for example a bloom filter
+  key: `unsupported valkey type "bloomfltr" for key "seen"`. A named read of such a key also fails.
+- An access-control (ACL) user needs read access to every key of the database for a scan. `SCAN`
+  returns every key name, and the `TYPE` call is then refused with `NOPERM`. The user also needs
+  the `+ping` permission (or `+@connection`), because `iq` sends `PING` when it opens the source.
+- `iq data clear` runs `FLUSHDB`. On Valkey, `FLUSHDB` also removes the valkey-search index
+  definitions of that database.
+- `iq` has no `FT` pushdown. A jq filter does not use a search index. Use `iq exec FT.SEARCH` for
+  indexed queries.
+- The client library is go-redis, which makes no support promise for Valkey. The `iq` CI runs the
+  Redis driver suite against Valkey.
+
 ## File dumps
 
 A `file://` source reads a database dump straight from disk. As a result, you can do these
@@ -1338,7 +1394,7 @@ drive letter).
 | --- | --- | --- |
 | Typed JSONL | `iq --src <s> --typed -o <file>` | iq's own dump. It holds the normalized values. With `--native` (DynamoDB, MongoDB and HBase only), each record also has a `form` field and keeps the native types |
 | Typed YAML | `iq --src <s> --typed -y -o <file>` | the same records as YAML documents, auto-detected by a `.yaml`/`.yml` name, else `?format=yaml` |
-| Redis or Valkey RDB | `redis-cli --rdb`, `valkey-cli --rdb`, `SAVE` | values match a live scan. Redis RDB version 15 or lower (Redis 8.10 or lower) and Valkey RDB version 80 (Valkey 9, header `VALKEY080`). A hash with a hash template (Redis 8.10) reads as a plain hash. A key of the array type (Redis 8.8 and later) stops the read with an error that names the key, the type id and the RDB version |
+| Redis or Valkey RDB | `redis-cli --rdb`, `valkey-cli --rdb`, `SAVE` | values match a live scan. Redis RDB version 15 or lower (Redis 8.10 or lower) and Valkey RDB version 80 (Valkey 9.0 and 9.1, header `VALKEY080`). Valkey 9.2 writes RDB version 81 (header `VALKEY081`), which `iq` cannot read yet. The read stops with `parse rdb: cannot parse version: 81`. A hash with a hash template (Redis 8.10) reads as a plain hash. A key of the array type (Redis 8.8 and later) stops the read with an error that names the key, the type id and the RDB version |
 | Mongo BSON | `mongodump` | single `.bson` file |
 | Mongo Extended JSON | `mongoexport` | one document per line, or a `--jsonArray` array. Relaxed (the default) and canonical Extended JSON both read |
 | DynamoDB JSON | S3 `export-table-to-point-in-time`, `aws dynamodb scan` | needs `?format=dynamodb-json` and a `?keys=pk[:S][,sk[:N]]` key schema (a dump carries items but not the table's key schema). Export files are gzipped NDJSON |

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -992,4 +993,23 @@ func TestDiffSetArraysMongoIntegration(t *testing.T) {
 	// diff exits zero.
 	_, err = runCmd(t, newDiffCmd(cfg), "a", "b", "--data", "--set-arrays")
 	require.NoError(t, err)
+}
+
+// TestCollectInspectValkeySchemeIntegration proves that a valkey:// source takes
+// the INFO path of the Redis family. Without the family check it would reach the
+// MongoDB inspector and fail. The test rewrites the scheme of the Redis test
+// server, so it runs on Redis and on Valkey.
+func TestCollectInspectValkeySchemeIntegration(t *testing.T) {
+	if testing.Short() {
+		t.Skip("integration: needs a reachable Redis")
+	}
+	url, err := withRedisDB(redisBaseURL(), testRedisDB)
+	require.NoError(t, err)
+	url = "valkey" + strings.TrimPrefix(url, "redis")
+	spec := sourceSpec{handle: "v", url: url, driver: driverName(url)}
+
+	tree, err := collectInspect(t.Context(), spec, []string{"server"})
+
+	require.NoError(t, err)
+	require.Contains(t, tree, "Server")
 }

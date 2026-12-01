@@ -28,11 +28,11 @@ func addLong() string {
 		"is derived from the URI: the keyspace it pins (?collection=, ?table=,\n" +
 		"?index=, …), else the MongoDB database or Cassandra keyspace name (its schema\n" +
 		"container), else the dump file's stem for a file:// source, else the driver.\n" +
-		"The backend is inferred from the URI scheme: redis:// (rediss://), mongodb://\n" +
-		"(mongodb+srv://), cassandra://, dynamodb://, hbase://, couchdb://\n" +
-		"(couchdbs://), couchbase:// (couchbases://), neo4j:// (neo4j+s://, bolt://),\n" +
-		"elasticsearch:// (elasticsearch+s://), or opensearch:// (opensearch+s://);\n" +
-		"-d/--driver asserts the expected driver.\n" +
+		"The backend is inferred from the URI scheme: redis:// (rediss://), valkey://\n" +
+		"(valkeys://), mongodb:// (mongodb+srv://), cassandra://, dynamodb://,\n" +
+		"hbase://, couchdb:// (couchdbs://), couchbase:// (couchbases://), neo4j://\n" +
+		"(neo4j+s://, bolt://), elasticsearch:// (elasticsearch+s://), or opensearch://\n" +
+		"(opensearch+s://); -d/--driver asserts the expected driver.\n" +
 		"\n" +
 		uriOptionsHelp() + "\n" +
 		"\n" +
@@ -84,7 +84,7 @@ func newAddCmd(cfg *config) *cobra.Command {
 		},
 	}
 	c.Flags().StringVarP(&o.handle, "handle", "n", "", "handle for the source; derived from the keyspace the URI names when omitted")
-	c.Flags().StringVarP(&o.driver, "driver", "d", "", "expected backend driver (mongo, redis, cassandra, dynamodb, hbase, couchdb, couchbase, neo4j, elasticsearch, opensearch); must match the URI scheme")
+	c.Flags().StringVarP(&o.driver, "driver", "d", "", "expected backend driver (mongo, redis, valkey, cassandra, dynamodb, hbase, couchdb, couchbase, neo4j, elasticsearch, opensearch); must match the URI scheme")
 	c.Flags().BoolVarP(&o.active, "active", "a", false, "make the new source the active source")
 	c.Flags().BoolVarP(&o.passwordPrompt, "password", "p", false, "prompt for the URI password (or read it from stdin)")
 	c.Flags().BoolVar(&o.skipVerify, "skip-verify", false, "skip the post-add reachability check")
