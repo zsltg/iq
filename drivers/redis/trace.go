@@ -53,15 +53,17 @@ func (h *traceHook) log(cmd goredis.Cmder) {
 }
 
 // traceShownCommands lists the commands whose operands are only keys, cursors,
-// counts, ranges, or SCAN patterns. The trace prints their operands as they are.
+// counts, index ranges, stream IDs, or SCAN patterns. PING is not listed,
+// because its optional message is echoed data, and ZRANGE is not listed,
+// because its BYLEX bounds are stored members. The trace prints their operands as they are.
 // A key is a name, not a stored value, so the trace shows it.
 var traceShownCommands = map[string]bool{
 	"DBSIZE": true, "DEL": true, "EXISTS": true, "GET": true, "HGETALL": true,
 	"HLEN": true, "HSCAN": true, "JSON.GET": true, "JSON.TYPE": true, "LLEN": true,
-	"LRANGE": true, "MGET": true, "PING": true, "PTTL": true, "SCAN": true,
+	"LRANGE": true, "MGET": true, "PTTL": true, "SCAN": true,
 	"SCARD": true, "SELECT": true, "SMEMBERS": true, "SSCAN": true, "STRLEN": true,
 	"TTL": true, "TYPE": true, "UNLINK": true, "XLEN": true, "XRANGE": true,
-	"ZCARD": true, "ZRANGE": true, "ZSCAN": true, "MULTI": true, "EXEC": true,
+	"ZCARD": true, "ZSCAN": true, "MULTI": true, "EXEC": true,
 	"DISCARD": true, "FLUSHDB": true, "INFO": true,
 }
 
@@ -70,7 +72,7 @@ var traceShownCommands = map[string]bool{
 var traceKeyFirstCommands = map[string]bool{
 	"APPEND": true, "EXPIRE": true, "HSET": true, "JSON.SET": true, "LPUSH": true,
 	"PEXPIRE": true, "RESTORE": true, "RPUSH": true, "SADD": true, "SET": true,
-	"SETEX": true, "XADD": true, "ZADD": true,
+	"SETEX": true, "XADD": true, "ZADD": true, "ZRANGE": true,
 }
 
 // formatRedisCmd renders the args of a command for the trace: the uppercased
@@ -109,21 +111,26 @@ func traceOperand(name string, ops []any, i int, a any) string {
 	if name == "HELLO" && helloSecretFollows(ops, i) {
 		return "(redacted)"
 	}
-	show := false
-	switch {
-	case name == "HELLO":
-		show = i == 0 || helloKeyword(a)
-	case name == "MSET":
-		show = i%2 == 0
-	case traceShownCommands[name]:
-		show = true
-	case traceKeyFirstCommands[name]:
-		show = i == 0
-	}
-	if show {
+	if showOperand(name, i, a) {
 		return fmt.Sprint(a)
 	}
 	return fmt.Sprintf("<value:%d bytes>", operandLen(a))
+}
+
+// showOperand reports whether operand i of the command name is a key, keyword,
+// or count that the trace may print as it is.
+func showOperand(name string, i int, a any) bool {
+	switch {
+	case name == "HELLO":
+		return i == 0 || helloKeyword(a)
+	case name == "MSET":
+		return i%2 == 0
+	case traceShownCommands[name]:
+		return true
+	case traceKeyFirstCommands[name]:
+		return i == 0
+	}
+	return false
 }
 
 // helloKeyword reports whether a is one of the HELLO option keywords.

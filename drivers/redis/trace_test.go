@@ -79,6 +79,13 @@ func TestFormatRedisCmd(t *testing.T) {
 			args: []any{"SCAN", 0, "match", "auth", "count", 10},
 			want: "SCAN 0 match auth count 10",
 		},
+		{name: "ping message masked", args: []any{"ping", "hello"}, want: "PING <value:5 bytes>"},
+		{name: "bare ping", args: []any{"ping"}, want: "PING"},
+		{
+			name: "zrange bylex bounds masked",
+			args: []any{"zrange", "z", "[alice", "[bob", "bylex"},
+			want: "ZRANGE z <value:6 bytes> <value:4 bytes> <value:5 bytes>",
+		},
 		{name: "exec has no operands", args: []any{"exec"}, want: "EXEC"},
 	}
 	for _, tt := range tests {
@@ -93,14 +100,14 @@ func TestFormatRedisCmd(t *testing.T) {
 func TestTraceCommandTables(t *testing.T) {
 	shown := []string{
 		"DBSIZE", "DEL", "EXISTS", "GET", "HGETALL", "HLEN", "HSCAN", "JSON.GET",
-		"JSON.TYPE", "LLEN", "LRANGE", "MGET", "PING", "PTTL", "SCAN", "SCARD",
+		"JSON.TYPE", "LLEN", "LRANGE", "MGET", "PTTL", "SCAN", "SCARD",
 		"SELECT", "SMEMBERS", "SSCAN", "STRLEN", "TTL", "TYPE", "UNLINK", "XLEN",
-		"XRANGE", "ZCARD", "ZRANGE", "ZSCAN", "MULTI", "EXEC", "DISCARD", "FLUSHDB",
+		"XRANGE", "ZCARD", "ZSCAN", "MULTI", "EXEC", "DISCARD", "FLUSHDB",
 		"INFO",
 	}
 	keyFirst := []string{
 		"APPEND", "EXPIRE", "HSET", "JSON.SET", "LPUSH", "PEXPIRE", "RESTORE",
-		"RPUSH", "SADD", "SET", "SETEX", "XADD", "ZADD",
+		"RPUSH", "SADD", "SET", "SETEX", "XADD", "ZADD", "ZRANGE",
 	}
 	require.Len(t, traceShownCommands, len(shown))
 	require.Len(t, traceKeyFirstCommands, len(keyFirst))
