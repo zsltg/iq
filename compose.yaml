@@ -11,7 +11,7 @@ name: iq
 
 services:
   redis:
-    image: redis:8.10.3@sha256:1f88291b4c57bdf249f02eb085a8669889b2d2954e91d4de5118a5da6b78dd53
+    image: redis:8.12.0@sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fed
     container_name: iq-redis
     ports:
       - "6379:6379"
@@ -29,9 +29,11 @@ services:
   # redirect. The command seeds ten keys across the slots and the ACL user reader
   # (password reader-test-only), who may read book:* keys and run PING. The file
   # /tmp/ready marks the end of the setup. A restart removes the old cluster files
-  # and starts a fresh cluster.
+  # and starts a fresh cluster. Redis 8.12 refuses a cluster bus without TLS unless
+  # cluster-bus-port-protected-mode is off. The bus ports are not published, so only
+  # the nodes in this container can reach them.
   redis-cluster:
-    image: redis:8.10.3@sha256:1f88291b4c57bdf249f02eb085a8669889b2d2954e91d4de5118a5da6b78dd53
+    image: redis:8.12.0@sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fed
     container_name: iq-redis-cluster
     ports:
       - "7000:7000"
@@ -43,7 +45,7 @@ services:
         rm -f nodes-7000.conf nodes-7001.conf nodes-7002.conf /tmp/ready
         for port in 7000 7001 7002; do
           redis-server --port "$$port" --cluster-enabled yes --cluster-config-file "nodes-$$port.conf" \
-            --save "" --appendonly no --daemonize yes
+            --cluster-bus-port-protected-mode no --save "" --appendonly no --daemonize yes
         done
         for port in 7000 7001 7002; do
           until redis-cli -p "$$port" ping >/dev/null 2>&1; do sleep 0.2; done
@@ -226,7 +228,7 @@ services:
       start_period: 60s
 
   opensearch:
-    image: opensearchproject/opensearch:3.10.0@sha256:02d6d6e40c820ae08233b60540aa5d3d9364d64e2dc724e38d6c8c794879b2a0
+    image: opensearchproject/opensearch:3.10.1@sha256:02358b2be62b268a404a54581184d027ac0dfa8f875be15fe4c4fa3f8884f464
     container_name: iq-opensearch
     ports:
       - "9201:9200"
