@@ -54,15 +54,11 @@ func rdbSourceLimit(r io.Reader, size, maxElements int) query.RecordSource {
 		page := make([]query.Record, 0, size)
 		var cbErr error
 		parseErr := newRDBDecoder(ctx, r, maxElements).Parse(func(o parser.RedisObject) bool {
-			if err := ctx.Err(); err != nil {
+			rec, ok, err := nextRecord(ctx, o)
+			if err != nil {
 				cbErr = err
 				return false
 			}
-			if o.GetType() == parser.PathHashType {
-				cbErr = fmt.Errorf("read key %q: %w %q", o.GetKey(), ErrUnsupportedType, parser.PathHashType)
-				return false
-			}
-			rec, ok := recordForObject(ctx, o)
 			if !ok {
 				return true
 			}
@@ -87,6 +83,20 @@ func rdbSourceLimit(r io.Reader, size, maxElements int) query.RecordSource {
 		}
 		return nil
 	}
+}
+
+// nextRecord converts one RDB object to a typed record. It returns the error of a
+// cancelled context, and an ErrUnsupportedType error for a path hash of Valkey 9.2.
+// It reports false for an object that carries no keyspace value.
+func nextRecord(ctx context.Context, o parser.RedisObject) (query.Record, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return query.Record{}, false, err
+	}
+	if o.GetType() == parser.PathHashType {
+		return query.Record{}, false, fmt.Errorf("read key %q: %w %q", o.GetKey(), ErrUnsupportedType, parser.PathHashType)
+	}
+	rec, ok := recordForObject(ctx, o)
+	return rec, ok, nil
 }
 
 // newRDBDecoder builds the decoder for r. It sets the element limit unless ctx is
