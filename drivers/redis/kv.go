@@ -254,8 +254,8 @@ func (s *Store) walkKeyPages(ctx context.Context, handle func(page []string) err
 		page = page[:0]
 		return nil
 	}
-	for iter.Next(ctx) {
-		page = append(page, iter.Val())
+	for key := range iter.Vals(ctx) {
+		page = append(page, key)
 		if len(page) >= s.pageSize {
 			if err := flush(); err != nil {
 				return err
