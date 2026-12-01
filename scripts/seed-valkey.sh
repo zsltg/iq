@@ -48,8 +48,10 @@ EOF
 
 # valkey-search fills a new index in the background, so a search right after
 # FT.CREATE can return no documents. Wait until all four books are indexed.
+# INKEYS counts only the four seeded keys, so other book: hashes in the
+# database do not change the count.
 for _ in $(seq 1 50); do
-  docs=$(cli FT.SEARCH books-idx '@year:[0 +inf]' NOCONTENT LIMIT 0 0 | head -n 1 | tr -dc '0-9')
+  docs=$(cli FT.SEARCH books-idx '@year:[0 +inf]' INKEYS 4 book:1 book:2 book:3 book:4 NOCONTENT LIMIT 0 0 | head -n 1 | tr -dc '0-9')
   [ "${docs:-0}" = 4 ] && break
   sleep 0.2
 done

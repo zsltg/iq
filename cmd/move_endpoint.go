@@ -219,12 +219,13 @@ func (u endpointURL) addressFrom(params []string) string {
 	return ""
 }
 
-// redisDB returns the Redis database that u selects: the path, else the db
-// option, else 0. A number has no leading zeros.
+// redisDB returns the Redis database that u selects: the db option, else the
+// path, else 0. go-redis reads the path first and then lets the db option
+// override it, so the db option wins here too. A number has no leading zeros.
 func (u endpointURL) redisDB() string {
-	db := u.path
+	db := u.query.Get("db")
 	if db == "" {
-		db = u.query.Get("db")
+		db = u.path
 	}
 	if db == "" {
 		return "0"
