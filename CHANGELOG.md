@@ -4,6 +4,25 @@ All notable changes to this project are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 and its commits follow [Conventional Commits](https://www.conventionalcommits.org/).
 
+## v0.43.0 - 2026-12-01
+### Bug Fixes
+- **deps:** update test stack (#269) (1c4374c)
+- **deps:** update minor and patch updates (#270) (5d4358f)
+- **deps:** update module github.com/quality-gates/mutago/v2 to v2.10.45 (#271) (4986d80)
+- **file:** read Valkey 9.2 RDB dumps (version 81) (#274) (fca8b2b)
+- **file:** read Redis 8.6 to 8.10 and Valkey 9 RDB dumps (#268) (708d0d7)
+- **redis:** trace shapes and counts, never stored values (#276) (5418612)
+- **redis:** refuse a server in cluster mode at open (#272) (a3a81ef)
+
+### Documentation
+- describe the release notes format and limit the test job time (#266) (a92dfa2)
+- **demo:** run the explain step of the demo with -v (#267) (d6da9a6)
+- **readme:** say that the quick start database is a throwaway demo (#275) (ecf5643)
+
+### Features
+- **valkey:** add the valkey and valkeys schemes on the redis driver (#273) (ef790d9)
+
+
 ## v0.42.1 - 2026-11-25
 ### Bug Fixes
 - **deps:** update module golang.org/x/tools to v0.53.0 (#264) (7f0f3c6)
