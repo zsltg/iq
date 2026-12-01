@@ -17,7 +17,8 @@ import (
 )
 
 // rdbSource streams a Redis or Valkey RDB snapshot as typed records. The decoder reads
-// Redis RDB versions 1 to 15 (Redis 8.10) and Valkey RDB version 80 (Valkey 9). A hash
+// Redis RDB versions 1 to 15 (Redis 8.10) and Valkey RDB versions 80 and 81 (Valkey 9.0
+// to 9.2). A hash
 // that a Redis 8.10 hash template encodes is a plain hash here. Each object converts to
 // the Type/Value shape that the typed read of the live Redis adapter produces (see
 // drivers/redis: string→string, hash→object, list/set→array, zset→[{member,score}],
@@ -27,12 +28,19 @@ import (
 // skips opaque module types, so a module value does not round-trip. A native type that
 // the decoder does not read, such as the array type of Redis 8.8 and later, stops the
 // read with an error that names the key, the type id and the RDB version. The decoder
-// cannot skip such a key, because it does not know the length of the value.
+// cannot skip such a key, because it does not know the length of the value. A path
+// hash of Valkey 9.2 stops the read with ErrUnsupportedType, as a live scan does,
+// because iq has no record form for it. A Valkey dump with whole-file compression
+// (rdbcompression lz4 or zstd) stops the read at the header.
 // A key with more than query.MaxValueElements elements is refused, unless the context is
 // unbounded (see rdbSourceLimit).
 func rdbSource(r io.Reader, size int) query.RecordSource {
 	return rdbSourceLimit(r, size, query.MaxValueElements)
 }
+
+// ErrUnsupportedType reports a key of a type that iq has no record form for. The
+// live Redis adapter refuses the same types.
+var ErrUnsupportedType = errors.New("unsupported redis type")
 
 // ErrKeyTooLarge reports a key with more elements than the limit, read without
 // the unbounded opt-in.
@@ -46,11 +54,11 @@ func rdbSourceLimit(r io.Reader, size, maxElements int) query.RecordSource {
 		page := make([]query.Record, 0, size)
 		var cbErr error
 		parseErr := newRDBDecoder(ctx, r, maxElements).Parse(func(o parser.RedisObject) bool {
-			if err := ctx.Err(); err != nil {
+			rec, ok, err := nextRecord(ctx, o)
+			if err != nil {
 				cbErr = err
 				return false
 			}
-			rec, ok := recordForObject(ctx, o)
 			if !ok {
 				return true
 			}
@@ -75,6 +83,20 @@ func rdbSourceLimit(r io.Reader, size, maxElements int) query.RecordSource {
 		}
 		return nil
 	}
+}
+
+// nextRecord converts one RDB object to a typed record. It returns the error of a
+// cancelled context, and an ErrUnsupportedType error for a path hash of Valkey 9.2.
+// It reports false for an object that carries no keyspace value.
+func nextRecord(ctx context.Context, o parser.RedisObject) (query.Record, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return query.Record{}, false, err
+	}
+	if o.GetType() == parser.PathHashType {
+		return query.Record{}, false, fmt.Errorf("read key %q: %w %q", o.GetKey(), ErrUnsupportedType, parser.PathHashType)
+	}
+	rec, ok := recordForObject(ctx, o)
+	return rec, ok, nil
 }
 
 // newRDBDecoder builds the decoder for r. It sets the element limit unless ctx is
