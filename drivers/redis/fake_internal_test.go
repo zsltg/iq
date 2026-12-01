@@ -121,12 +121,24 @@ func (f *fakeRedis) answer(ctx context.Context, piped bool, cmds []goredis.Cmder
 	}
 	var first error
 	for _, c := range cmds {
-		f.reply(c)
+		if !f.replyGeneric(c) {
+			f.reply(c)
+		}
 		if first == nil {
 			first = c.Err()
 		}
 	}
 	return first
+}
+
+// replyGeneric answers a command that go-redis sends as a generic *goredis.Cmd,
+// such as HELLO through Do, with f.hello. It reports whether c was such a command.
+func (f *fakeRedis) replyGeneric(c goredis.Cmder) bool {
+	cmd, generic := c.(*goredis.Cmd)
+	if generic {
+		cmd.SetVal(f.hello)
+	}
+	return generic
 }
 
 // reply fills in the reply of one command.
@@ -166,8 +178,6 @@ func (f *fakeRedis) reply(c goredis.Cmder) {
 			return
 		}
 		replyElements(cmd, args, k)
-	case *goredis.Cmd:
-		cmd.SetVal(f.hello)
 	case *goredis.IntCmd:
 		n, set := f.ints[name+" "+key]
 		if !set {
