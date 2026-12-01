@@ -91,12 +91,25 @@ func TestFormatRedisCmd(t *testing.T) {
 // TestTraceCommandTables checks every entry of the two command tables, so a
 // removed entry changes what the trace shows.
 func TestTraceCommandTables(t *testing.T) {
-	for name := range traceShownCommands {
+	shown := []string{
+		"DBSIZE", "DEL", "EXISTS", "GET", "HGETALL", "HLEN", "HSCAN", "JSON.GET",
+		"JSON.TYPE", "LLEN", "LRANGE", "MGET", "PING", "PTTL", "SCAN", "SCARD",
+		"SELECT", "SMEMBERS", "SSCAN", "STRLEN", "TTL", "TYPE", "UNLINK", "XLEN",
+		"XRANGE", "ZCARD", "ZRANGE", "ZSCAN", "MULTI", "EXEC", "DISCARD", "FLUSHDB",
+		"INFO",
+	}
+	keyFirst := []string{
+		"APPEND", "EXPIRE", "HSET", "JSON.SET", "LPUSH", "PEXPIRE", "RESTORE",
+		"RPUSH", "SADD", "SET", "SETEX", "XADD", "ZADD",
+	}
+	require.Len(t, traceShownCommands, len(shown))
+	require.Len(t, traceKeyFirstCommands, len(keyFirst))
+	for _, name := range shown {
 		t.Run(name, func(t *testing.T) {
 			require.Equal(t, name+" k 1", formatRedisCmd([]any{name, "k", "1"}))
 		})
 	}
-	for name := range traceKeyFirstCommands {
+	for _, name := range keyFirst {
 		t.Run(name, func(t *testing.T) {
 			require.Equal(t, name+" k <value:1 bytes>", formatRedisCmd([]any{name, "k", "1"}))
 		})
