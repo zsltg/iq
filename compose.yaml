@@ -61,6 +61,23 @@ services:
       interval: 2s
       timeout: 3s
       retries: 15
+  # Valkey shares the Redis driver. The bundle image adds the valkey-json,
+  # valkey-search and valkey-bloom modules. Its entrypoint appends the
+  # --loadmodule flags when the command starts with valkey-server, so the command
+  # here does not name them. Published on 6380 so it does not collide with Redis
+  # on 6379.
+  valkey:
+    image: valkey/valkey-bundle:9.2.0@sha256:cc210fe648eea982a9b3d76c429859ca150e2b653aa9b3cd81e58c9b49940404
+    container_name: iq-valkey
+    ports:
+      - "6380:6379"
+    # Ephemeral test instance: no persistence to disk.
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 5
 
   # MongoDB 8.3 and 9.0 do not start on Linux kernel 6.19 or newer (SERVER-121912).
   # The CI runners and current developer hosts run such a kernel, so the image stays

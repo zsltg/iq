@@ -158,7 +158,7 @@ Register a source from a connection URI (sq\-style)
 .PP
 \fBUsage:\fR iq add <uri>
 .PP
-Register a source from a connection URI, like `sq add`. The URI is the only positional argument; \-n/\-\-handle names the source, and when omitted a handle is derived from the URI: the keyspace it pins (?collection=, ?table=, ?index=, ...), else the MongoDB database or Cassandra keyspace name (its schema container), else the dump file's stem for a file:// source, else the driver. The backend is inferred from the URI scheme: redis:// (rediss://), mongodb:// (mongodb+srv://), cassandra://, dynamodb://, hbase://, couchdb:// (couchdbs://), couchbase:// (couchbases://), neo4j:// (neo4j+s://, bolt://), elasticsearch:// (elasticsearch+s://), or opensearch:// (opensearch+s://); \-d/\-\-driver asserts the expected driver.
+Register a source from a connection URI, like `sq add`. The URI is the only positional argument; \-n/\-\-handle names the source, and when omitted a handle is derived from the URI: the keyspace it pins (?collection=, ?table=, ?index=, ...), else the MongoDB database or Cassandra keyspace name (its schema container), else the dump file's stem for a file:// source, else the driver. The backend is inferred from the URI scheme: redis:// (rediss://), valkey:// (valkeys://), mongodb:// (mongodb+srv://), cassandra://, dynamodb://, hbase://, couchdb:// (couchdbs://), couchbase:// (couchbases://), neo4j:// (neo4j+s://, bolt://), elasticsearch:// (elasticsearch+s://), or opensearch:// (opensearch+s://); \-d/\-\-driver asserts the expected driver.
 .PP
 Each driver reads its own URI options. A keyspace option sets the default collection, table, or index of the source. When a URI sets more than one keyspace option, the first one in the list names the source.
 .PP
@@ -190,7 +190,7 @@ Handles may be grouped with '/' (`iq add \-n prod/books mongodb://...`). \-p pro
 make the new source the active source
 .TP
 \fB\-d\fR, \fB\-\-driver\fR
-expected backend driver (mongo, redis, cassandra, dynamodb, hbase, couchdb, couchbase, neo4j, elasticsearch, opensearch); must match the URI scheme
+expected backend driver (mongo, redis, valkey, cassandra, dynamodb, hbase, couchdb, couchbase, neo4j, elasticsearch, opensearch); must match the URI scheme
 .TP
 \fB\-n\fR, \fB\-\-handle\fR
 handle for the source; derived from the keyspace the URI names when omitted
@@ -613,7 +613,7 @@ Forward a command to the database verbatim and print the reply
 .PP
 \fBUsage:\fR iq exec <command> [args...]
 .PP
-Forward a command to the backend verbatim, in the backend's own language. Redis: a command and operands (`iq \-\-src cache exec SET greeting hello`). MongoDB: one JSON command document run with runCommand. Cassandra: a CQL statement. DynamoDB: a PartiQL statement. CouchDB: a Mango _find request or a bare selector. Couchbase: a SQL++ statement, optionally followed by a JSON object of named parameters. Neo4j: a Cypher statement, optionally followed by a JSON object of parameters. Elasticsearch and OpenSearch: a _search body or a bare query object. HBase has no query language, so it takes a shell\-style verb naming its own table: get, scan, count (reads), put, delete (writes).
+Forward a command to the backend verbatim, in the backend's own language. Redis and Valkey: a command and its operands, for example `iq \-\-src cache exec SET greeting hello`. MongoDB: one JSON command document run with runCommand. Cassandra: a CQL statement. DynamoDB: a PartiQL statement. CouchDB: a Mango _find request or a bare selector. Couchbase: a SQL++ statement, optionally followed by a JSON object of named parameters. Neo4j: a Cypher statement, optionally followed by a JSON object of parameters. Elasticsearch and OpenSearch: a _search body or a bare query object. HBase has no query language, so it takes a shell\-style verb naming its own table: get, scan, count (reads), put, delete (writes).
 .PP
 Every iq flag must come before `exec`: everything after it is forwarded to the backend untouched. The documentation site's Drivers page details each backend's shape.
 .PP

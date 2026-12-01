@@ -374,7 +374,7 @@ func (r diffRun) statsTrees(ctx context.Context) (a, b map[string]any, err error
 
 // collectInspect runs the introspection commands for a source and returns the
 // replies as one tree. Mongo keys each diagnostic reply by subcommand. Redis
-// parses INFO into section -> key -> value.
+// and Valkey parse INFO into section -> key -> value.
 func collectInspect(ctx context.Context, t sourceSpec, sections []string) (map[string]any, error) {
 	st, err := openStore(ctx, &config{url: t.url, address: t.address})
 	if err != nil {
@@ -382,7 +382,7 @@ func collectInspect(ctx context.Context, t sourceSpec, sections []string) (map[s
 	}
 	defer func() { _ = st.Close() }()
 
-	if t.driver == "redis" {
+	if driverFamily(t.url) == "redis" {
 		return collectRedisInfo(ctx, st, t, sections)
 	}
 	return collectMongoInspect(ctx, st, t, sections)

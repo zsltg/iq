@@ -15,9 +15,6 @@ import (
 	"github.com/zsltg/iq/internal/query"
 )
 
-// utf8Guard refuses text that the backend would change to U+FFFD.
-var utf8Guard = query.UTF8Guard{Driver: "redis"}
-
 // Put writes a batch of records back into Redis. It reconstructs the native
 // structure of each key from its type tag, as the inverse of the typed readers in
 // kv.go. Upsert replaces the whole value: an aggregate is DEL'd before it is
@@ -26,7 +23,7 @@ var utf8Guard = query.UTF8Guard{Driver: "redis"}
 // discretely through the pipeline and is never concatenated into a command
 // string.
 func (s *Store) Put(ctx context.Context, batch []query.Record, mode query.WriteMode) (query.WriteStat, error) {
-	if err := query.CheckForms(s.label, query.FormJSON, batch); err != nil {
+	if err := query.CheckForms(string(s.label), query.FormJSON, batch); err != nil {
 		return query.WriteStat{}, err
 	}
 	if len(batch) == 0 {
@@ -45,7 +42,7 @@ func (s *Store) putUpsert(ctx context.Context, batch []query.Record) (query.Writ
 	dels := make([]*goredis.IntCmd, len(batch))
 	_, err := s.client.Pipelined(ctx, func(p goredis.Pipeliner) error {
 		for i, r := range batch {
-			del, err := queueReplace(ctx, p, r)
+			del, err := queueReplace(ctx, p, r, s.label)
 			if err != nil {
 				return err
 			}
@@ -61,12 +58,12 @@ func (s *Store) putUpsert(ctx context.Context, batch []query.Record) (query.Writ
 
 // queueReplace queues the DEL and the write commands that replace one record, and
 // returns the DEL reply. The reply tells the caller whether the key existed.
-func queueReplace(ctx context.Context, p goredis.Pipeliner, r query.Record) (*goredis.IntCmd, error) {
+func queueReplace(ctx context.Context, p goredis.Pipeliner, r query.Record, label backendLabel) (*goredis.IntCmd, error) {
 	if err := requireKey(r); err != nil {
 		return nil, err
 	}
 	del := p.Del(ctx, r.Key)
-	if err := queueWrite(ctx, p, r); err != nil {
+	if err := queueWrite(ctx, p, r, label); err != nil {
 		return nil, err
 	}
 	return del, nil
@@ -133,7 +130,7 @@ func (s *Store) writeAbsent(ctx context.Context, batch []query.Record, exists []
 				stat.Skipped++
 				continue
 			}
-			if err := queueWrite(ctx, p, r); err != nil {
+			if err := queueWrite(ctx, p, r, s.label); err != nil {
 				return err
 			}
 			stat.Written++
@@ -150,7 +147,7 @@ func (s *Store) writeAbsent(ctx context.Context, batch []query.Record, exists []
 // by its resolved type. It fails fast, before the pipeline executes, on a type
 // that it cannot write or a value whose shape does not match its type. So a bad
 // record never half-writes.
-func queueWrite(ctx context.Context, p goredis.Pipeliner, r query.Record) error {
+func queueWrite(ctx context.Context, p goredis.Pipeliner, r query.Record, label backendLabel) error {
 	switch resolveType(r) {
 	case "string":
 		return queueString(ctx, p, r)
@@ -165,9 +162,9 @@ func queueWrite(ctx context.Context, p goredis.Pipeliner, r query.Record) error 
 	case "stream":
 		return queueStream(ctx, p, r)
 	case "json":
-		return queueJSON(ctx, p, r)
+		return queueJSON(ctx, p, r, label)
 	default:
-		return fmt.Errorf("key %q: unsupported redis type %q", r.Key, r.Type)
+		return fmt.Errorf("key %q: unsupported %s type %q", r.Key, label, r.Type)
 	}
 }
 
@@ -182,9 +179,9 @@ func queueString(ctx context.Context, p goredis.Pipeliner, r query.Record) error
 }
 
 // queueJSON queues a JSON.SET at the document root.
-func queueJSON(ctx context.Context, p goredis.Pipeliner, r query.Record) error {
+func queueJSON(ctx context.Context, p goredis.Pipeliner, r query.Record, label backendLabel) error {
 	// JSON turns an invalid byte into U+FFFD. The Redis key is bytes and stays exact.
-	if err := utf8Guard.Value(r.Key, r.Value); err != nil {
+	if err := (query.UTF8Guard{Driver: string(label)}).Value(r.Key, r.Value); err != nil {
 		return err
 	}
 	raw, err := json.Marshal(r.Value)

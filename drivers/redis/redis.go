@@ -1,4 +1,5 @@
-// Package redis adapts a Redis server to the query.Store port using go-redis.
+// Package redis adapts a Redis or Valkey server to the query.Store port using
+// go-redis.
 package redis
 
 import (
@@ -26,15 +27,41 @@ type noopLogger struct{}
 
 func (noopLogger) Printf(_ context.Context, _ string, _ ...any) {}
 
-// redisLabel is the backend name that error messages use for a redis:// or
-// rediss:// source.
-const redisLabel = "redis"
+// backendLabel names the backend in errors and the trace: redis or valkey.
+type backendLabel string
 
-// Store is a query.Store backed by Redis.
+// redisLabel and valkeyLabel are the backend names that error messages and the
+// trace use: redisLabel for a redis:// or rediss:// source, valkeyLabel for a
+// valkey:// or valkeys:// source.
+const (
+	redisLabel  backendLabel = "redis"
+	valkeyLabel backendLabel = "valkey"
+)
+
+// valkeySchemes maps each Valkey scheme to the Redis scheme that go-redis
+// parses. go-redis accepts only redis, rediss and unix.
+var valkeySchemes = map[string]string{"valkey": "redis", "valkeys": "rediss"}
+
+// toRedisScheme replaces a Valkey scheme with its Redis twin and returns the
+// label of the backend that the scheme names. It changes only the scheme before
+// "://", so the credentials, the host, the path and the query reach go-redis
+// unchanged. The match ignores case, as URL schemes do.
+func toRedisScheme(uri string) (string, backendLabel) {
+	scheme, rest, ok := strings.Cut(uri, "://")
+	if !ok {
+		return uri, redisLabel
+	}
+	if twin, found := valkeySchemes[strings.ToLower(scheme)]; found {
+		return twin + "://" + rest, valkeyLabel
+	}
+	return uri, redisLabel
+}
+
+// Store is a query.Store backed by Redis or Valkey.
 type Store struct {
 	client *goredis.Client
 	// label is the backend name in error messages, for example "redis".
-	label string
+	label backendLabel
 	// pageSize bounds how many keys ScanBatches accumulates before fetching and
 	// handing off a page, so streaming memory stays O(pageSize). It defaults
 	// to scanCount. Tests lower it to exercise multi-page behavior.
@@ -68,12 +95,13 @@ var ErrUnknownMode = errors.New("the server does not report standalone mode in i
 	"so iq cannot tell whether a scan would be complete. " +
 	"Connect to a Redis 7.0 or later or a Valkey server that does not run in cluster mode")
 
-// parseURL parses a redis:// connection URI. The go-redis parse error can quote
+// parseURL parses a redis:// connection URI. Open maps a valkey:// URI to a
+// redis:// URI first (see toRedisScheme). The go-redis parse error can quote
 // a part of the password, for example after an unescaped slash. So this function
 // drops that error text and returns ErrInvalidURI. It adds a hint about
 // percent-encoding only when the URI seems to hold a password that was not read
 // as userinfo. The label names the backend in the message.
-func parseURL(label, uri string) (*goredis.Options, error) {
+func parseURL(label backendLabel, uri string) (*goredis.Options, error) {
 	opts, err := goredis.ParseURL(uri)
 	if err != nil {
 		if looksLikeUnreadPassword(uri) {
@@ -94,16 +122,16 @@ func looksLikeUnreadPassword(uri string) bool {
 	return err != nil || u.User == nil
 }
 
-// Open connects to the Redis server named by a redis:// URL. A PING fails fast on a
-// bad URL or an unreachable server, at startup and not on the first query. Open
-// then refuses a server that does not run in standalone mode (see verifyServer).
-// If trace is non-nil, the driver logs every later command to it (the CLI's
-// --verbose trace). The startup commands are not traced, because the hook
-// attaches after they succeed. dec sets how the filter sees RedisJSON fractional
-// numbers.
+// Open connects to the Redis or Valkey server named by a redis://, rediss://,
+// valkey:// or valkeys:// URL. A PING fails fast on a bad URL or an unreachable
+// server, at startup and not on the first query. Open then refuses a server that
+// does not run in standalone mode (see verifyServer). If trace is non-nil, the
+// driver logs every later command to it (the CLI's --verbose trace). The startup
+// commands are not traced, because the hook attaches after they succeed. dec sets
+// how the filter sees RedisJSON fractional numbers.
 func Open(ctx context.Context, url string, trace io.Writer, dec numfmt.DecimalMode) (*Store, error) {
-	label := redisLabel
-	opts, err := parseURL(label, url)
+	redisURI, label := toRedisScheme(url)
+	opts, err := parseURL(label, redisURI)
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +146,7 @@ func Open(ctx context.Context, url string, trace io.Writer, dec numfmt.DecimalMo
 		return nil, err
 	}
 	if trace != nil {
-		client.AddHook(newTraceHook(trace))
+		client.AddHook(newTraceHook(trace, label))
 	}
 	return &Store{client: client, label: label, pageSize: scanCount, decimal: dec, limits: defaultLimits()}, nil
 }
@@ -133,7 +161,7 @@ func Open(ctx context.Context, url string, trace io.Writer, dec numfmt.DecimalMo
 // version switches a Dragonfly connection to RESP2. An error reply to HELLO
 // proves nothing about the mode, so it refuses the server too. A connection error
 // stays a connection error.
-func verifyServer(ctx context.Context, client *goredis.Client, label string, protocol int) error {
+func verifyServer(ctx context.Context, client *goredis.Client, label backendLabel, protocol int) error {
 	if err := client.Ping(ctx).Err(); err != nil {
 		return fmt.Errorf("connect %s: %w", label, err)
 	}

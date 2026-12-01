@@ -145,3 +145,24 @@ func TestVerifySourceSkipsTheQuery(t *testing.T) {
 		})
 	}
 }
+
+// TestHealthArgs pins the probe command for each family. A Valkey source shares
+// the Redis adapter, so it gets PING and not the MongoDB ping document.
+func TestHealthArgs(t *testing.T) {
+	tests := []struct {
+		url  string
+		want []string
+	}{
+		{"redis://h:6379/0", []string{"PING"}},
+		{"rediss://h:6379/0", []string{"PING"}},
+		{"valkey://h:6379/0", []string{"PING"}},
+		{"valkeys://h:6379/0", []string{"PING"}},
+		{"cassandra://h/ks", []string{"SELECT release_version FROM system.local"}},
+		{"mongodb://h/db", []string{`{"ping":1}`}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.url, func(t *testing.T) {
+			require.Equal(t, tt.want, healthArgs(tt.url))
+		})
+	}
+}

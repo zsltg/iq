@@ -47,6 +47,9 @@ func TestDriverName(t *testing.T) {
 	}{
 		{"redis", "redis://h:6379/0", "redis"},
 		{"redis tls normalizes", "rediss://h:6379/0", "redis"},
+		{"valkey", "valkey://h:6379/0", "valkey"},
+		{"valkey tls normalizes", "valkeys://h:6379/0", "valkey"},
+		{"valkey scheme case", "VALKEY://h:6379/0", "valkey"},
 		{"mongodb normalizes", "mongodb://h/db", "mongo"},
 		{"mongodb srv normalizes", "mongodb+srv://h/db", "mongo"},
 		{"cassandra normalizes", "cassandra://h/ks", "cassandra"},
@@ -64,7 +67,7 @@ func TestDriverName(t *testing.T) {
 }
 
 func TestExpectedSchemes(t *testing.T) {
-	require.Equal(t, "expected one of mongodb://, cassandra://, dynamodb://, hbase://, couchdb://, couchbase://, neo4j://, elasticsearch://, opensearch://, redis://", expectedSchemes())
+	require.Equal(t, "expected one of mongodb://, cassandra://, dynamodb://, hbase://, couchdb://, couchbase://, neo4j://, elasticsearch://, opensearch://, redis://, valkey://", expectedSchemes())
 }
 
 // TestDriverRegistryInvariants guards the single source of truth: every driver
@@ -103,6 +106,7 @@ func TestDriverLsTable(t *testing.T) {
 		"DRIVER", "DESCRIPTION", "SCHEMES", "VERSIONS", "DOC",
 		"mongo", "MongoDB document store", "mongodb, mongodb+srv", "4.2+", "https://www.mongodb.com/docs/",
 		"redis", "Redis key-value store", "redis, rediss", "7.0+", "https://redis.io/docs/",
+		"valkey", "Valkey key-value store", "valkey, valkeys", "9.x", "https://valkey.io/",
 		"cassandra", "Apache Cassandra wide-column store", "3.11+", "https://cassandra.apache.org/doc/",
 		"dynamodb", "Amazon DynamoDB key-value and document store", "AWS (managed)", "https://docs.aws.amazon.com/dynamodb/",
 		"hbase", "Apache HBase wide-column store", "1.0+", "https://hbase.apache.org/book.html",
@@ -122,7 +126,7 @@ func TestDriverLsJSON(t *testing.T) {
 
 	var rows []driverRow
 	require.NoError(t, json.Unmarshal([]byte(out), &rows))
-	require.Len(t, rows, 11)
+	require.Len(t, rows, 12)
 
 	byName := map[string]driverRow{}
 	for _, r := range rows {
@@ -134,6 +138,10 @@ func TestDriverLsJSON(t *testing.T) {
 	require.Equal(t, "https://redis.io/docs/", byName["redis"].Doc)
 	require.Equal(t, []string{"redis", "rediss"}, byName["redis"].Schemes)
 	require.Equal(t, "7.0+", byName["redis"].Versions)
+	require.Equal(t, []string{"valkey", "valkeys"}, byName["valkey"].Schemes)
+	require.Equal(t, "Valkey key-value store", byName["valkey"].Description)
+	require.Equal(t, "9.x", byName["valkey"].Versions)
+	require.Equal(t, "https://valkey.io/", byName["valkey"].Doc)
 	require.Equal(t, []string{"cassandra"}, byName["cassandra"].Schemes)
 	require.Equal(t, "Apache Cassandra wide-column store", byName["cassandra"].Description)
 	require.Equal(t, "https://cassandra.apache.org/doc/", byName["cassandra"].Doc)
@@ -278,6 +286,7 @@ func TestDriverRegistryCapabilities(t *testing.T) {
 		{name: "elasticsearch", addressable: true, addressParams: []string{"index"}, verifiesOnOpen: true, write: true, clear: true, drop: true, del: true},
 		{name: "opensearch", addressable: true, addressParams: []string{"index"}, verifiesOnOpen: true, write: true, clear: true, drop: true, del: true},
 		{name: "redis", write: true, clear: true, drop: true, del: true},
+		{name: "valkey", write: true, clear: true, drop: true, del: true},
 		{name: "file"},
 	}
 	require.Len(t, drivers, len(tests), "every registered driver needs a row")
@@ -318,6 +327,7 @@ func TestDriverOpenHonoursContext(t *testing.T) {
 		"elasticsearch": "elasticsearch://127.0.0.1:1/",
 		"opensearch":    "opensearch://127.0.0.1:1/",
 		"redis":         "redis://127.0.0.1:1/0",
+		"valkey":        "valkey://127.0.0.1:1/0",
 	}
 	for _, d := range drivers {
 		if d.readOnly {
@@ -524,6 +534,7 @@ func TestDriverParamViews(t *testing.T) {
 		{"elasticsearch", []string{"index"}, nil},
 		{"opensearch", []string{"index"}, nil},
 		{"redis", nil, nil},
+		{"valkey", nil, nil},
 		{"file", nil, []string{"format", "types", "keys", "columns", "label", "rel", "key"}},
 	}
 	for _, tt := range tests {
@@ -596,6 +607,29 @@ func TestParamHelp(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			require.Equal(t, tt.want, paramHelp(tt.p))
+		})
+	}
+}
+
+// TestDriverFamily pins the adapter family of each URL. A scheme that shares an
+// adapter maps to the name of that adapter. Other names stay as they are.
+func TestDriverFamily(t *testing.T) {
+	tests := []struct {
+		url  string
+		want string
+	}{
+		{"redis://h:6379/0", "redis"},
+		{"valkey://h:6379/0", "redis"},
+		{"valkeys://h:6379/0", "redis"},
+		{"opensearch://h:9200/", "elasticsearch"},
+		{"elasticsearch://h:9200/", "elasticsearch"},
+		{"mongodb://h/db", "mongo"},
+		{"surrealdb://h", "surrealdb"},
+		{"just-a-string", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.url, func(t *testing.T) {
+			require.Equal(t, tt.want, driverFamily(tt.url))
 		})
 	}
 }

@@ -39,6 +39,7 @@ type inspectDriver struct {
 var inspectDrivers = map[string]inspectDriver{
 	"mongo":         {mongoInspectCmds, inspectMongo},
 	"redis":         {redisInfoCommonSections, inspectRedis},
+	"valkey":        {redisInfoCommonSections, inspectRedis},
 	"cassandra":     {cassandraInspectCmds, inspectCassandra},
 	"dynamodb":      {dynamoInspectCmds, inspectDynamo},
 	"hbase":         {hbaseInspectCmds, inspectHBase},

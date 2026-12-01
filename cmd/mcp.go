@@ -75,10 +75,10 @@ func (s *mcpServer) callConfig() *config {
 // condensed form of the workflow and rules of the agent skill. It is the one
 // place that an agent reads before its first call. So it states the plan-first
 // habit, the bounds, and what the destructive tools cost.
-const mcpInstructions = `iq runs a jq filter against a saved NoSQL source (Redis, MongoDB, Cassandra,
-DynamoDB, Elasticsearch, OpenSearch, CouchDB, Couchbase, HBase, Neo4j) or a dump
-file, and normalizes every backend's values to one JSON, so a filter means the
-same thing everywhere.
+const mcpInstructions = `iq runs a jq filter against a saved NoSQL source (Redis, Valkey, MongoDB,
+Cassandra, DynamoDB, Elasticsearch, OpenSearch, CouchDB, Couchbase, HBase, Neo4j)
+or a dump file, and normalizes every backend's values to one JSON, so a filter
+means the same thing everywhere.
 
 Workflow:
 1. iq_sources lists the handles you may reach. Address one as "<handle>" or

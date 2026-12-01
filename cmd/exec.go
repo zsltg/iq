@@ -26,7 +26,8 @@ func newExecCmd(cfg *config) *cobra.Command {
 		ValidArgsFunction: cobra.NoFileCompletions,
 		Short:             "Forward a command to the database verbatim and print the reply",
 		Long: "Forward a command to the backend verbatim, in the backend's own language.\n" +
-			"Redis: a command and operands (`iq --src cache exec SET greeting hello`).\n" +
+			"Redis and Valkey: a command and its operands, for example\n" +
+			"`iq --src cache exec SET greeting hello`.\n" +
 			"MongoDB: one JSON command document run with runCommand. Cassandra: a CQL\n" +
 			"statement. DynamoDB: a PartiQL statement. CouchDB: a Mango _find request or a\n" +
 			"bare selector. Couchbase: a SQL++ statement, optionally followed by a JSON\n" +

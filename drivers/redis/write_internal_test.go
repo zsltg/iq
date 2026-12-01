@@ -177,7 +177,7 @@ func TestQueueWriteClearsAnyExpiry(t *testing.T) {
 	require.NoError(t, store.client.Set(ctx, key, "old", time.Hour).Err())
 
 	_, err := store.client.Pipelined(ctx, func(p goredis.Pipeliner) error {
-		return queueWrite(ctx, p, query.Record{Key: key, Type: "string", Value: "new"})
+		return queueWrite(ctx, p, query.Record{Key: key, Type: "string", Value: "new"}, redisLabel)
 	})
 	require.NoError(t, err)
 
@@ -301,7 +301,7 @@ func TestQueueWriteRejectsANonScalarPart(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			p := newPipeline(t)
 
-			err := queueWrite(context.Background(), p, tt.record)
+			err := queueWrite(context.Background(), p, tt.record, redisLabel)
 
 			require.ErrorContains(t, err, tt.wantErr)
 			require.Error(t, errors.Unwrap(err), "the cause stays in the chain")

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -161,4 +162,28 @@ func TestRedactErr(t *testing.T) {
 			require.Equal(t, tc.keepChain, errors.Is(got, sentinel))
 		})
 	}
+}
+
+// TestPingValkeySchemeIntegration proves that a valkey:// source pings with PING
+// and not with the MongoDB ping document. The test rewrites the scheme of the
+// Redis test server, so it runs on Redis and on Valkey.
+func TestPingValkeySchemeIntegration(t *testing.T) {
+	if testing.Short() {
+		t.Skip("integration: needs a reachable Redis")
+	}
+	url := os.Getenv("IQ_REDIS_URL")
+	if url == "" {
+		url = "redis://localhost:6379/0"
+	}
+	url = "valkey" + strings.TrimPrefix(url, "redis")
+	c := newSeed()
+	require.NoError(t, c.Add("live", url))
+	require.NoError(t, c.SetActive("live"))
+	seedConfig(t, c)
+
+	cfg := &config{timeout: 3 * time.Second}
+	out, err := runCmd(t, newPingCmd(cfg))
+	require.NoError(t, err)
+	require.Contains(t, out, "valkey")
+	require.Contains(t, out, "ok")
 }

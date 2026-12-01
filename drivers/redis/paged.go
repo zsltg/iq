@@ -364,6 +364,6 @@ func (s *Store) nativeReader(ctx context.Context, p goredis.Pipeliner, k typedKe
 	default:
 		// Other module types (time series, bloom, and so on) have no frozen JSON
 		// encoding yet, so refuse rather than emit a lossy or ambiguous value.
-		return nil, fmt.Errorf("unsupported redis type %q for key %q", k.typ, k.key)
+		return nil, fmt.Errorf("unsupported %s type %q for key %q", s.label, k.typ, k.key)
 	}
 }

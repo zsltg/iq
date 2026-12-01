@@ -232,6 +232,7 @@ func TestInspectSubcommands(t *testing.T) {
 	}{
 		{"mongo", mongoInspectCmds},
 		{"redis", redisInfoCommonSections},
+		{"valkey", redisInfoCommonSections},
 		{"cassandra", cassandraInspectCmds},
 		{"dynamodb", dynamoInspectCmds},
 		{"hbase", hbaseInspectCmds},

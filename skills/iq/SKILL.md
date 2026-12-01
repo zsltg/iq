@@ -1,6 +1,6 @@
 ---
 name: iq
-description: Query, dump, copy, diff and write NoSQL data with jq filters through the iq CLI, one language over Redis, MongoDB, Cassandra, DynamoDB, Elasticsearch, OpenSearch, CouchDB, Couchbase, HBase, Neo4j and their dump files (RDB, BSON, mongoexport, DynamoDB export, cqlsh CSV, APOC JSON). Use when a task reads, samples, inspects, exports, restores, migrates or compares data in any of those stores, needs a JSON Schema of a collection, or must run a backend's native command, and the iq binary is available.
+description: Query, dump, copy, diff and write NoSQL data with jq filters through the iq CLI, one language over Redis, Valkey, MongoDB, Cassandra, DynamoDB, Elasticsearch, OpenSearch, CouchDB, Couchbase, HBase, Neo4j and their dump files (RDB, BSON, mongoexport, DynamoDB export, cqlsh CSV, APOC JSON). Use when a task reads, samples, inspects, exports, restores, migrates or compares data in any of those stores, needs a JSON Schema of a collection, or must run a backend's native command, and the iq binary is available.
 license: MIT
 compatibility: Requires the iq CLI on PATH (https://github.com/zsltg/iq). A live source needs network access to its database; a file:// dump needs no server.
 metadata:

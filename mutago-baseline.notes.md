@@ -926,3 +926,12 @@ FormatUnknown is the first constant of the Format iota block, so its value is 0.
 - d91989de6e35 drivers/file/detect.go:178 statement/return. The classification fails, and detectStream returns FormatUnknown with that error.
 - e57b071c150b drivers/file/detect.go:241 statement/return. The first YAML record does not end in the limit, and the sniff returns FormatUnknown with the size error.
 - 5b9ef268eaef drivers/file/detect.go:264 statement/return. The first JSON record does not end in the limit, and the sniff returns FormatUnknown with the size error.
+
+## drivers/redis/write.go, the queue calls with the backend label (accepted 2026-12-01, valkey PR)
+
+The valkey change adds a label argument to queueReplace, queueWrite and queueJSON, so that errors name valkey or redis. That edit changes the text of four call lines, so their context-nil mutants get new ids. The old reason holds: every command that these functions queue is pipelined, and `(*Pipeline).BatchProcess` discards the context of a queued command. The outer `Pipelined(ctx)` governs the I/O and its deadline, so a nil context changes nothing that a test can see.
+
+- 315938a78edd drivers/redis/write.go:45 expression/context-nil. `queueReplace(ctx, p, r, s.label)` in putUpsert becomes `queueReplace(nil, ...)`. Same as the entry 8fca4cd2ecaa for queueWrite.
+- 59afd8da14ca drivers/redis/write.go:66 expression/context-nil. `queueWrite(ctx, p, r, label)` in queueReplace becomes `queueWrite(nil, ...)`. It replaces 8fca4cd2ecaa on this line.
+- 9c5377627db6 drivers/redis/write.go:133 expression/context-nil. `queueWrite(ctx, p, r, s.label)` in writeAbsent becomes `queueWrite(nil, ...)`. The insert-only twin of :66.
+- 3dbc6be41c08 drivers/redis/write.go:165 expression/context-nil. `queueJSON(ctx, p, r, label)` becomes `queueJSON(nil, ...)`. queueJSON uses the context only for the pipelined JSON.SET.

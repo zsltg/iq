@@ -2676,6 +2676,30 @@
    "file": "drivers/file/detect.go",
    "mutator": "statement/return",
    "line": 264
+  },
+  {
+   "id": "315938a78edd18d476f5c765bdbcf3e2",
+   "file": "drivers/redis/write.go",
+   "mutator": "expression/context-nil",
+   "line": 45
+  },
+  {
+   "id": "59afd8da14ca3a4603b22639de5847cb",
+   "file": "drivers/redis/write.go",
+   "mutator": "expression/context-nil",
+   "line": 66
+  },
+  {
+   "id": "9c5377627db632b1b721d972032c229d",
+   "file": "drivers/redis/write.go",
+   "mutator": "expression/context-nil",
+   "line": 133
+  },
+  {
+   "id": "3dbc6be41c089af161ad0fa3cf461ac3",
+   "file": "drivers/redis/write.go",
+   "mutator": "expression/context-nil",
+   "line": 165
   }
  ]
 }

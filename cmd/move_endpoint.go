@@ -139,10 +139,14 @@ func writableDriverOf(e endpoint) (driver, bool) {
 }
 
 // family returns the driver family of d. OpenSearch shares the Elasticsearch
-// adapter, so one endpoint can name the same index through either scheme.
+// adapter and Valkey shares the Redis adapter, so one endpoint can name the
+// same container through either scheme.
 func (d driver) family() string {
-	if d.name == "opensearch" {
+	switch d.name {
+	case "opensearch":
 		return "elasticsearch"
+	case "valkey":
+		return "redis"
 	}
 	return d.name
 }
@@ -215,12 +219,13 @@ func (u endpointURL) addressFrom(params []string) string {
 	return ""
 }
 
-// redisDB returns the Redis database that u selects: the path, else the db
-// option, else 0. A number has no leading zeros.
+// redisDB returns the Redis database that u selects: the db option, else the
+// path, else 0. go-redis reads the path first and then lets the db option
+// override it, so the db option wins here too. A number has no leading zeros.
 func (u endpointURL) redisDB() string {
-	db := u.path
+	db := u.query.Get("db")
 	if db == "" {
-		db = u.query.Get("db")
+		db = u.path
 	}
 	if db == "" {
 		return "0"

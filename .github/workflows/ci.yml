@@ -677,9 +677,10 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: false
 
-  # Black-box run of the built binary (package e2e). The three live flows need a
-  # backend each and skip when its IQ_*_URL is unset, so they run in three passes with
-  # a single compose service up at a time.
+  # Black-box run of the built binary (package e2e). The live flows need a backend
+  # each and skip when its IQ_*_URL is unset, so they run in four passes with a
+  # single compose service up at a time. The valkey pass also runs the redis driver
+  # suite against valkey.
   e2e:
     needs: changes
     if: needs.changes.outputs.full == 'true'
@@ -726,6 +727,12 @@ jobs:
           docker compose up -d --wait redis-cluster
           IQ_REDIS_CLUSTER_URL=redis://localhost:7000/0 go test ./e2e/ -run TestLiveRedisClusterRefused
           docker compose stop redis-cluster
+      - name: valkey pass (the redis driver suite + the valkey live flows)
+        run: |
+          docker compose up -d --wait valkey
+          IQ_REDIS_URL=redis://localhost:6380/0 go test ./drivers/redis/
+          IQ_VALKEY_URL=valkey://localhost:6380/0 go test ./e2e/ -run 'TestLiveKeyValueRoundTrip/valkey|TestLiveValkeyModules'
+          docker compose stop valkey
 
   # Builds the release as a snapshot, with no publish and no signature, so that a
   # broken .goreleaser.yaml fails a pull request and not the release. Then checks

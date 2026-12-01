@@ -34,8 +34,12 @@ build (the module version), and `dev+<commit>` for an untagged build.
   (`docker compose up -d --wait hbase`, host networking, ~1–2 minutes ready).
 - Against a shared Redis the suites use reserved DBs, 15/14 `cmd` scratch,
   13 the Redis driver's, 12 e2e, so data seeded into DB 0 survives a run.
+- The compose `valkey` service on port 6380 runs the Redis driver suite against
+  Valkey. Set `IQ_REDIS_URL=redis://localhost:6380/0` for that run. The suite
+  uses the same reserved DBs.
 - Live e2e round-trips (`e2e/live_test.go`) run only when `IQ_REDIS_URL` /
-  `IQ_MONGO_URL` are set, no localhost fallback.
+  `IQ_MONGO_URL` are set, no localhost fallback. The Valkey flows run only when
+  `IQ_VALKEY_URL` is set, with the same rule.
 - The e2e flow that proves iq refuses a Redis cluster runs only when
   `IQ_REDIS_CLUSTER_URL` names node 7000 of the `redis-cluster` compose service
   (`docker compose up -d --wait redis-cluster`). That service runs three cluster
@@ -54,7 +58,7 @@ runs with `benchstat`.
 
 ```bash
 docker compose up -d --wait      # all backends on their published ports
-bash scripts/seed-<backend>.sh   # example data: redis, mongo, cassandra, dynamodb,
+bash scripts/seed-<backend>.sh   # example data: redis, valkey, mongo, cassandra, dynamodb,
                                  # hbase, couchdb, couchbase, neo4j, elasticsearch, opensearch
 docker compose down
 ```
@@ -63,7 +67,7 @@ The stack runs under a fixed project name (`iq`) on a pinned `10.100.0.0/24`
 bridge, so compose behaves the same from any worktree. If `10.100.0.0/24`
 overlaps a network on your machine (a LAN or a VPN), change the subnet in
 `compose.yaml`. OpenSearch is published on 9201 to avoid
-Elasticsearch on 9200, and HBase uses host networking (see `compose.yaml`).
+Elasticsearch on 9200, Valkey is published on 6380 to avoid Redis on 6379, and HBase uses host networking (see `compose.yaml`).
 
 `compose.yaml` is the one source of the test images. Each image is pinned to a
 version tag plus the digest of its multi-arch index, for example
@@ -187,9 +191,9 @@ Full `make cover` includes the `e2e` package and its binary build.
 Run either command after relevant changes.
 On the same tree with the same backend configuration, a passing full `make cover` needs no separate `make e2e` run.
 
-The optional live flows need `IQ_REDIS_URL`, `IQ_MONGO_URL` and `IQ_REDIS_CLUSTER_URL` to point at running backends.
+The optional live flows need `IQ_REDIS_URL`, `IQ_MONGO_URL`, `IQ_REDIS_CLUSTER_URL` and `IQ_VALKEY_URL` to point at running backends.
 Each flow skips when its variable is unset. There is no localhost fallback.
-For live coverage, configure the three variables as described in [Test backends](#test-backends) before either command.
+For live coverage, configure the four variables as described in [Test backends](#test-backends) before either command.
 Report any skipped live flows. The entire `e2e` package skips under `-short`.
 
 ### Capability gate (`scripts/capabilities.sh`)
@@ -585,8 +589,9 @@ The jobs per gate:
 Linux, macOS and Windows, with `-race` on Linux), `coverage` (four `coverage (<group>)` jobs each test a
 group of packages on their own runner, then `coverage` joins the partial profiles,
 makes sure that each package is in exactly one group, applies the floor, and does
-a reporting-only Codecov upload, `CODECOV_TOKEN` secret), `e2e` (redis pass, then
-the mongo live flow),
+a reporting-only Codecov upload, `CODECOV_TOKEN` secret), `e2e` (redis pass, the
+mongo live flow, the redis cluster refusal flow, then the valkey pass: the Redis
+driver suite and the Valkey live flows),
 `release-snapshot` (a goreleaser snapshot with no publish and no signature, then
 a check of the third-party license texts in the archives and the `.deb`),
 `vuln` (govulncheck), `osv` (OSV plus the permissive license allowlist, then
