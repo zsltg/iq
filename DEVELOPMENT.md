@@ -113,7 +113,8 @@ and `--diff-pack`, the checks of `scripts/mutation-diff-shard.sh` before the mut
 shards through `scripts/mutation-diff-verdict.sh`; same limits), the capability wrapper tests
 (`bash scripts/test/capabilities.sh`: simulated Go and Capslock commands, needs `jq`,
 no network, no container), the go install check (`bash scripts/go-installable.sh`
-and its fixture tests in `scripts/test/go-installable.sh`), and `go test -short` with a coverage report. Lint findings in `../<worktree>/...`
+and its fixture tests in `scripts/test/go-installable.sh`), the changelog guard
+tests of the release script (`bash scripts/test/release.sh`: a simulated Go, no network), and `go test -short` with a coverage report. Lint findings in `../<worktree>/...`
 paths are a stale cache from a removed worktree; check clears the cache and
 retries once. Do not clear the cache unconditionally. A warm lint run takes about
 3 seconds, compared with about 65 seconds after a cache clear.
@@ -1074,6 +1075,23 @@ git pull --ff-only github main && git push origin main
 make release-tag                              # tag the release commit on main
 git push github vX.Y.Z && git push origin vX.Y.Z   # only this tag, never --tags
 ```
+
+A release needs all tags in the local clone. git-chglog builds CHANGELOG.md
+again from the tags that it finds. The old tags (v0.1.0 to v0.35.x) are on
+purpose not on GitHub, so a fresh clone of GitHub does not have them. Never push
+them. Fetch them from a full checkout:
+
+```bash
+git fetch /path/to/full-checkout 'refs/tags/*:refs/tags/*'
+git tag -l 'v*' | wc -l          # one tag for each section of CHANGELOG.md
+bash scripts/release.sh --dry-run
+```
+
+If tags are missing, the script stops with "the new CHANGELOG.md removes or
+changes old release sections", and CHANGELOG.md does not change. The script
+accepts only a new file that adds one section at the top and keeps every old
+line. The script also needs a remote with the name `github` that points to the
+GitHub repository.
 
 Conventional Commits drive the bump (`feat` → minor, `fix` → patch,
 `!`/`BREAKING CHANGE` → major). The text of a `BREAKING CHANGE:` footer goes into

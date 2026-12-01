@@ -104,6 +104,9 @@ bash scripts/test/go-installable.sh || note_fail "go-installable tests"
 step "capability wrapper tests"
 bash scripts/test/capabilities.sh || note_fail "capability wrapper tests"
 
+step "release script tests"
+bash scripts/test/release.sh || note_fail "release script tests"
+
 step "unit tests (-short) + coverage report"
 if go test -short -covermode=atomic -coverprofile=coverage.out ./...; then
   total="$(go tool cover -func=coverage.out | tail -1 | awk '{print $NF}')"

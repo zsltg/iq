@@ -433,6 +433,10 @@ jobs:
       # run here too, because a Renovate bump of the capslock pin changes the wrapper.
       - name: Capability wrapper tests
         run: bash scripts/test/capabilities.sh
+      # The fixture tests of the changelog guard in scripts/release.sh also run in
+      # `make check`.
+      - name: Release script tests
+        run: bash scripts/test/release.sh
 
   # zizmor audits the workflow files themselves. It reports unpinned or impostor
   # actions, persisted credentials, cache poisoning on release paths, and template

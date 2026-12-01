@@ -60,7 +60,42 @@ regen() {
     echo "release: git-chglog failed (exit $rc)" >&2
     exit 1
   fi
+  if ! keeps_old_sections CHANGELOG.md "$tmp"; then
+    rm -f "$tmp"
+    echo "release: the new CHANGELOG.md removes or changes old release sections" >&2
+    echo "release: this clone likely lacks the older tags, which are not on GitHub" >&2
+    echo "release: fetch them from a full checkout, never push them:" >&2
+    echo "release:   git fetch <path-to-full-checkout> 'refs/tags/*:refs/tags/*'" >&2
+    echo "release: CHANGELOG.md is unchanged" >&2
+    exit 1
+  fi
   mv "$tmp" "$out"
+}
+
+# keeps_old_sections succeeds when the changelog $2 keeps the changelog $1 intact:
+# the same header, then at most one new "## " section, then every old
+# section byte for byte. git-chglog rebuilds the whole file from the tags in this
+# clone, so a missing old tag shows up here as a changed or removed old section.
+# It succeeds when $1 does not exist or has no section yet.
+keeps_old_sections() {
+  local old="$1" new="$2" head old_size new_size tail_size
+  [[ -f "$old" ]] || return 0
+  # head is the byte count of the header: the bytes before the first heading.
+  head="$(grep -b -m1 '^## ' "$old" | cut -d: -f1)"
+  [[ -n "$head" ]] || return 0
+  old_size="$(wc -c <"$old")"
+  new_size="$(wc -c <"$new")"
+  tail_size=$((old_size - head))
+  [[ "$new_size" -ge "$old_size" ]] || return 1
+  cmp -s <(head -c "$head" "$old") <(head -c "$head" "$new") || return 1
+  cmp -s <(tail -c "$tail_size" "$old") <(tail -c "$tail_size" "$new") || return 1
+  # The added bytes, if any, form one section: they start with a "## " heading,
+  # end with a newline, and no other line among them is a "## " heading.
+  [[ "$new_size" -eq "$old_size" ]] && return 0
+  local added
+  added="$(tail -c "+$((head + 1))" "$new" | head -c "$((new_size - old_size))"; echo x)"
+  [[ "$added" == *$'\n'x ]] || return 1
+  printf '%s' "${added%x}" | awk 'NR == 1 && !/^## / { exit 1 } NR > 1 && /^## / { exit 1 }'
 }
 
 if [[ "$MODE" == "changelog-only" ]]; then
