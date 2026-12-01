@@ -136,15 +136,20 @@ cd iq && make build
 
 ## Quick start
 
+This quick start runs `iq` against a throwaway MongoDB with two sample books. It does not
+need your data, and it leaves nothing behind. To use `iq` with your own database, see
+[Sources](sources.md).
+
 You need Docker, and `iq` on your `PATH` (see [Installation](#installation)). If the
 installer prints a note about `PATH`, add the directory that the note names.
 
 Run each command on its own. If a command fails, stop and read its error.
 
-Start a disposable MongoDB that only this machine can reach:
+Start a throwaway test database (skip this if you already have one). Only this machine can
+reach it, and `--rm` deletes the container and its data when the container stops:
 
 ```sh
-docker run -d --name iq-quickstart -p 127.0.0.1:27018:27017 mongo:8.2
+docker run -d --rm --name iq-quickstart -p 127.0.0.1:27018:27017 mongo:8.2
 ```
 
 Register the database as the active source. `iq add` connects to make sure that the source
@@ -211,12 +216,15 @@ server filter (mongo find):
 
 Without `--explain`, the same command prints `{"price": 14.5, "title": "Project Hail Mary"}`.
 
-When you are done, remove the container and the source:
+When you are done, stop the container and remove the source:
 
 ```sh
-docker rm -f iq-quickstart
+docker stop iq-quickstart
 iq rm books
 ```
+
+Next steps: to use `iq` on real data, add your own database as in [Sources](sources.md), and
+then read [Query data](query-data.md).
 
 ## The basics
 
