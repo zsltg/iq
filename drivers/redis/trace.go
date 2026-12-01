@@ -17,12 +17,12 @@ type traceHook struct {
 	mu sync.Mutex
 	w  io.Writer
 	// label names the backend in the line prefix, for example "valkey> ".
-	label string
+	label backendLabel
 }
 
 // newTraceHook returns a hook that writes each command to w under the prompt of
 // label.
-func newTraceHook(w io.Writer, label string) *traceHook { return &traceHook{w: w, label: label} }
+func newTraceHook(w io.Writer, label backendLabel) *traceHook { return &traceHook{w: w, label: label} }
 
 // DialHook passes through: connection dialing is not part of the query trace.
 func (h *traceHook) DialHook(next goredis.DialHook) goredis.DialHook { return next }

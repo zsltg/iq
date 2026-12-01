@@ -23,7 +23,7 @@ import (
 // discretely through the pipeline and is never concatenated into a command
 // string.
 func (s *Store) Put(ctx context.Context, batch []query.Record, mode query.WriteMode) (query.WriteStat, error) {
-	if err := query.CheckForms(s.label, query.FormJSON, batch); err != nil {
+	if err := query.CheckForms(string(s.label), query.FormJSON, batch); err != nil {
 		return query.WriteStat{}, err
 	}
 	if len(batch) == 0 {
@@ -58,7 +58,7 @@ func (s *Store) putUpsert(ctx context.Context, batch []query.Record) (query.Writ
 
 // queueReplace queues the DEL and the write commands that replace one record, and
 // returns the DEL reply. The reply tells the caller whether the key existed.
-func queueReplace(ctx context.Context, p goredis.Pipeliner, r query.Record, label string) (*goredis.IntCmd, error) {
+func queueReplace(ctx context.Context, p goredis.Pipeliner, r query.Record, label backendLabel) (*goredis.IntCmd, error) {
 	if err := requireKey(r); err != nil {
 		return nil, err
 	}
@@ -147,7 +147,7 @@ func (s *Store) writeAbsent(ctx context.Context, batch []query.Record, exists []
 // by its resolved type. It fails fast, before the pipeline executes, on a type
 // that it cannot write or a value whose shape does not match its type. So a bad
 // record never half-writes.
-func queueWrite(ctx context.Context, p goredis.Pipeliner, r query.Record, label string) error {
+func queueWrite(ctx context.Context, p goredis.Pipeliner, r query.Record, label backendLabel) error {
 	switch resolveType(r) {
 	case "string":
 		return queueString(ctx, p, r)
@@ -179,9 +179,9 @@ func queueString(ctx context.Context, p goredis.Pipeliner, r query.Record) error
 }
 
 // queueJSON queues a JSON.SET at the document root.
-func queueJSON(ctx context.Context, p goredis.Pipeliner, r query.Record, label string) error {
+func queueJSON(ctx context.Context, p goredis.Pipeliner, r query.Record, label backendLabel) error {
 	// JSON turns an invalid byte into U+FFFD. The Redis key is bytes and stays exact.
-	if err := (query.UTF8Guard{Driver: label}).Value(r.Key, r.Value); err != nil {
+	if err := (query.UTF8Guard{Driver: string(label)}).Value(r.Key, r.Value); err != nil {
 		return err
 	}
 	raw, err := json.Marshal(r.Value)

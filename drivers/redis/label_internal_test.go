@@ -19,7 +19,7 @@ func TestToRedisScheme(t *testing.T) {
 		name  string
 		uri   string
 		want  string
-		label string
+		label backendLabel
 	}{
 		{"valkey", "valkey://h:6380/2", "redis://h:6380/2", valkeyLabel},
 		{"valkeys", "valkeys://h:6380/2", "rediss://h:6380/2", valkeyLabel},
@@ -45,7 +45,7 @@ func TestToRedisScheme(t *testing.T) {
 }
 
 // parseMapped parses uri as Open does: it maps the scheme, then parses.
-func parseMapped(uri string) (*goredis.Options, string, error) {
+func parseMapped(uri string) (*goredis.Options, backendLabel, error) {
 	redisURI, label := toRedisScheme(uri)
 	opts, err := parseURL(label, redisURI)
 	return opts, label, err
@@ -97,14 +97,14 @@ func TestParseURLNamesTheBackend(t *testing.T) {
 
 // TestTraceHookNamesTheBackend pins the prompt of the --verbose trace.
 func TestTraceHookNamesTheBackend(t *testing.T) {
-	for _, label := range []string{redisLabel, valkeyLabel} {
-		t.Run(label, func(t *testing.T) {
+	for _, label := range []backendLabel{redisLabel, valkeyLabel} {
+		t.Run(string(label), func(t *testing.T) {
 			var buf bytes.Buffer
 			h := newTraceHook(&buf, label)
 
 			h.log(goredis.NewCmd(context.Background(), "ping"))
 
-			require.Equal(t, label+"> PING\n", buf.String())
+			require.Equal(t, string(label)+"> PING\n", buf.String())
 		})
 	}
 }
@@ -157,16 +157,16 @@ func TestStoreErrorsNameTheBackend(t *testing.T) {
 			return err
 		}, " del: boom"},
 	}
-	for _, b := range []string{redisLabel, valkeyLabel} {
+	for _, b := range []backendLabel{redisLabel, valkeyLabel} {
 		for _, tt := range tests {
-			t.Run(b+" "+tt.name, func(t *testing.T) {
+			t.Run(string(b)+" "+tt.name, func(t *testing.T) {
 				store := newFakeStore(t, &fakeRedis{keys: tt.keys, fail: tt.fail}, 10)
 				store.label = b
 
 				err := tt.run(store)
 
 				require.ErrorIs(t, err, boom)
-				require.ErrorContains(t, err, b+tt.prefix)
+				require.ErrorContains(t, err, string(b)+tt.prefix)
 			})
 		}
 	}
@@ -176,22 +176,22 @@ func TestStoreErrorsNameTheBackend(t *testing.T) {
 // command name the backend too: a native form, a key of an unknown module type,
 // a record type that cannot be written, and JSON text with an invalid byte.
 func TestRefusalsNameTheBackend(t *testing.T) {
-	for _, b := range []string{redisLabel, valkeyLabel} {
-		t.Run(b, func(t *testing.T) {
+	for _, b := range []backendLabel{redisLabel, valkeyLabel} {
+		t.Run(string(b), func(t *testing.T) {
 			store := newFakeStore(t, &fakeRedis{keys: map[string]fakeKey{"bf": {typ: "bloomfltr"}}}, 10)
 			store.label = b
 
 			_, err := store.Put(context.Background(), []query.Record{{Key: "a", Form: query.FormMongoEJSON, Value: map[string]any{}}}, query.Upsert)
-			require.ErrorContains(t, err, b+`: record "a" has form`)
+			require.ErrorContains(t, err, string(b)+`: record "a" has form`)
 
 			_, err = store.Get(context.Background(), []string{"bf"})
-			require.ErrorContains(t, err, "unsupported "+b+` type "bloomfltr" for key "bf"`)
+			require.ErrorContains(t, err, "unsupported "+string(b)+` type "bloomfltr" for key "bf"`)
 
 			err = queueWrite(context.Background(), newPipeline(t), query.Record{Key: "a", Type: "bloom", Value: "x"}, b)
-			require.ErrorContains(t, err, `key "a": unsupported `+b+` type "bloom"`)
+			require.ErrorContains(t, err, `key "a": unsupported `+string(b)+` type "bloom"`)
 
 			err = queueWrite(context.Background(), newPipeline(t), query.Record{Key: "a", Type: "json", Value: "\xff"}, b)
-			require.ErrorContains(t, err, b+": ")
+			require.ErrorContains(t, err, string(b)+": ")
 			require.ErrorContains(t, err, "not valid UTF-8")
 		})
 	}

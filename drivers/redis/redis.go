@@ -27,12 +27,15 @@ type noopLogger struct{}
 
 func (noopLogger) Printf(_ context.Context, _ string, _ ...any) {}
 
+// backendLabel names the backend in errors and the trace: redis or valkey.
+type backendLabel string
+
 // redisLabel and valkeyLabel are the backend names that error messages and the
 // trace use: redisLabel for a redis:// or rediss:// source, valkeyLabel for a
 // valkey:// or valkeys:// source.
 const (
-	redisLabel  = "redis"
-	valkeyLabel = "valkey"
+	redisLabel  backendLabel = "redis"
+	valkeyLabel backendLabel = "valkey"
 )
 
 // valkeySchemes maps each Valkey scheme to the Redis scheme that go-redis
@@ -43,7 +46,7 @@ var valkeySchemes = map[string]string{"valkey": "redis", "valkeys": "rediss"}
 // label of the backend that the scheme names. It changes only the scheme before
 // "://", so the credentials, the host, the path and the query reach go-redis
 // unchanged. The match ignores case, as URL schemes do.
-func toRedisScheme(uri string) (string, string) {
+func toRedisScheme(uri string) (string, backendLabel) {
 	scheme, rest, ok := strings.Cut(uri, "://")
 	if !ok {
 		return uri, redisLabel
@@ -58,7 +61,7 @@ func toRedisScheme(uri string) (string, string) {
 type Store struct {
 	client *goredis.Client
 	// label is the backend name in error messages, for example "redis".
-	label string
+	label backendLabel
 	// pageSize bounds how many keys ScanBatches accumulates before fetching and
 	// handing off a page, so streaming memory stays O(pageSize). It defaults
 	// to scanCount. Tests lower it to exercise multi-page behavior.
@@ -98,7 +101,7 @@ var ErrUnknownMode = errors.New("the server does not report standalone mode in i
 // drops that error text and returns ErrInvalidURI. It adds a hint about
 // percent-encoding only when the URI seems to hold a password that was not read
 // as userinfo. The label names the backend in the message.
-func parseURL(label, uri string) (*goredis.Options, error) {
+func parseURL(label backendLabel, uri string) (*goredis.Options, error) {
 	opts, err := goredis.ParseURL(uri)
 	if err != nil {
 		if looksLikeUnreadPassword(uri) {
@@ -158,7 +161,7 @@ func Open(ctx context.Context, url string, trace io.Writer, dec numfmt.DecimalMo
 // version switches a Dragonfly connection to RESP2. An error reply to HELLO
 // proves nothing about the mode, so it refuses the server too. A connection error
 // stays a connection error.
-func verifyServer(ctx context.Context, client *goredis.Client, label string, protocol int) error {
+func verifyServer(ctx context.Context, client *goredis.Client, label backendLabel, protocol int) error {
 	if err := client.Ping(ctx).Err(); err != nil {
 		return fmt.Errorf("connect %s: %w", label, err)
 	}
