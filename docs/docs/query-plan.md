@@ -203,7 +203,9 @@ data. They have a `server` object and a `prefilter` object, each with `state`,
 !!! danger "Redaction"
 
     Credentials are never traced (for example Redis `AUTH` and the MongoDB auth
-    handshake are redacted or skipped).
+    handshake are redacted or skipped). The Redis and Valkey trace shows the
+    command name and the key, but never a stored value: each value operand is
+    written as its length, for example `redis> SET book:1 <value:16 bytes>`.
 
 !!! info "Explain is a dry run"
 
