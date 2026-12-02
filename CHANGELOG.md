@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 and its commits follow [Conventional Commits](https://www.conventionalcommits.org/).
 
+## v0.43.1 - 2026-12-02
+### Bug Fixes
+- **dynamodb,neo4j,hbase:** match native values that iq shows as strings (#281) (125b7ba)
+- **mongo:** match native types that iq shows as strings, and read back int and date keys (#280) (fca9e31)
+- **pushdown:** keep integers at or above 2^53 on the client (#279) (c65467e)
+- **release:** refuse a changelog that rewrites old sections (#278) (d9e61cb)
+
+
 ## v0.43.0 - 2026-12-01
 ### Bug Fixes
 - **deps:** update test stack (#269) (1c4374c)
