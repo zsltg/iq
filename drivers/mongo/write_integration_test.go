@@ -5,6 +5,7 @@ import (
 	"maps"
 	"math/big"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -316,4 +317,163 @@ func TestDeleteChunksAccumulateCounts(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 2, stat.Deleted, "both chunks that deleted a document are counted")
 	require.Equal(t, 1, stat.Missing, "the middle chunk's miss is counted")
+}
+
+// typedIDDocs holds one document for each _id type that a key can name besides a
+// string: an integer, a date, and an ObjectID, plus a string.
+func typedIDDocs(t *testing.T) []any {
+	return []any{
+		bson.M{"_id": bson.NewDateTimeFromTime(time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)), "what": "date id"},
+		bson.M{"_id": int32(5), "what": "int id"},
+		bson.M{"_id": mustOID(t, "507f1f77bcf86cd799439012"), "what": "oid id"},
+		bson.M{"_id": "plain", "what": "string id"},
+	}
+}
+
+// idTypes returns the _id of every document of the store collection, sorted by key.
+func idTypes(t *testing.T, store *Store) []any {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cur, err := store.db.Collection(store.collection).Find(ctx, bson.M{}, options.Find().SetProjection(bson.M{"_id": 1}))
+	require.NoError(t, err)
+	var docs []bson.M
+	require.NoError(t, cur.All(ctx, &docs))
+	ids := make([]any, len(docs))
+	for i, d := range docs {
+		ids[i] = d["_id"]
+	}
+	sort.Slice(ids, func(i, j int) bool { return KeyOf(ids[i]) < KeyOf(ids[j]) })
+	return ids
+}
+
+func TestGetReadsNonStringIDsIntegration(t *testing.T) {
+	store := openIntegration(t, "key_typed_get")
+	seedDocs(t, store, typedIDDocs(t))
+
+	got, err := store.Get(context.Background(), []string{"5", "2026-12-01T10:00:00Z", "507f1f77bcf86cd799439012", "plain", "absent"})
+
+	require.NoError(t, err)
+	require.Len(t, got, 4)
+	require.Equal(t, "int id", got["5"].(map[string]any)["what"])
+	require.Equal(t, "date id", got["2026-12-01T10:00:00Z"].(map[string]any)["what"])
+	require.Equal(t, "oid id", got["507f1f77bcf86cd799439012"].(map[string]any)["what"])
+	require.Equal(t, "string id", got["plain"].(map[string]any)["what"])
+}
+
+// ambiguousDocs holds two documents that share the key "5".
+func ambiguousDocs() []any {
+	return []any{
+		bson.M{"_id": "5", "what": "string id"},
+		bson.M{"_id": int32(5), "what": "int id"},
+	}
+}
+
+func TestGetRefusesAnAmbiguousKeyIntegration(t *testing.T) {
+	store := openIntegration(t, "key_ambiguous_get")
+	seedDocs(t, store, ambiguousDocs())
+
+	_, err := store.Get(context.Background(), []string{"5"})
+
+	require.ErrorIs(t, err, errAmbiguousKey)
+	require.ErrorContains(t, err, `ambiguous key "5": matches 2 documents with _id types int and string`)
+}
+
+func TestDeleteRefusesAnAmbiguousKeyIntegration(t *testing.T) {
+	store := openIntegration(t, "key_ambiguous_delete")
+	seedDocs(t, store, append(ambiguousDocs(), bson.M{"_id": "other"}))
+
+	_, err := store.Delete(context.Background(), []string{"other", "5"})
+
+	require.ErrorIs(t, err, errAmbiguousKey)
+	require.Len(t, idTypes(t, store), 3, "nothing was deleted")
+}
+
+func TestPutRefusesAnAmbiguousKeyIntegration(t *testing.T) {
+	modes := []struct {
+		name string
+		mode query.WriteMode
+	}{{"upsert", query.Upsert}, {"insert only", query.InsertOnly}}
+	for _, tt := range modes {
+		t.Run(tt.name, func(t *testing.T) {
+			store := openIntegration(t, "key_ambiguous_put_"+strings.ReplaceAll(tt.name, " ", "_"))
+			seedDocs(t, store, ambiguousDocs())
+
+			_, err := store.Put(context.Background(), []query.Record{
+				{Key: "new", Value: map[string]any{"n": 1}},
+				{Key: "5", Value: map[string]any{"n": 2}},
+			}, tt.mode)
+
+			require.ErrorIs(t, err, errAmbiguousKey)
+			require.Len(t, idTypes(t, store), 2, "nothing was written")
+		})
+	}
+}
+
+func TestScanShowsBothDocumentsOfAnAmbiguousKeyIntegration(t *testing.T) {
+	store := openIntegration(t, "key_ambiguous_scan")
+	seedDocs(t, store, ambiguousDocs())
+
+	var pages []map[string]any
+	err := store.ScanBatches(context.Background(), func(batch map[string]any) error {
+		pages = append(pages, batch)
+		return nil
+	})
+
+	require.NoError(t, err)
+	require.Len(t, pages, 2, "the second document of the key starts a new page")
+	whats := []any{pages[0]["5"].(map[string]any)["what"], pages[1]["5"].(map[string]any)["what"]}
+	require.ElementsMatch(t, []any{"string id", "int id"}, whats)
+}
+
+func TestUpsertOntoTheSameCollectionKeepsIDTypesIntegration(t *testing.T) {
+	store := openIntegration(t, "key_typed_upsert")
+	seedDocs(t, store, typedIDDocs(t))
+	ctx := context.Background()
+	before := idTypes(t, store)
+
+	var records []query.Record
+	require.NoError(t, store.TypedScan(ctx, func(batch []query.Record) error {
+		records = append(records, batch...)
+		return nil
+	}))
+	stat, err := store.Put(ctx, records, query.Upsert)
+
+	require.NoError(t, err)
+	require.Equal(t, 0, stat.Written)
+	require.Equal(t, 4, stat.Overwritten)
+	require.Equal(t, before, idTypes(t, store), "no document was added and no _id changed type")
+}
+
+func TestInsertOnlySkipsAKeyUnderAnotherIDTypeIntegration(t *testing.T) {
+	store := openIntegration(t, "key_typed_insertonly")
+	seedDocs(t, store, typedIDDocs(t))
+	ctx := context.Background()
+	before := idTypes(t, store)
+
+	stat, err := store.Put(ctx, []query.Record{
+		{Key: "5", Value: map[string]any{"what": "new"}},
+		{Key: "2026-12-01T10:00:00Z", Value: map[string]any{"what": "new"}},
+		{Key: "fresh", Value: map[string]any{"what": "new"}},
+	}, query.InsertOnly)
+
+	require.NoError(t, err)
+	require.Equal(t, 1, stat.Written)
+	require.Equal(t, 2, stat.Skipped)
+	require.Len(t, idTypes(t, store), len(before)+1)
+	got, err := store.Get(ctx, []string{"5"})
+	require.NoError(t, err)
+	require.Equal(t, "int id", got["5"].(map[string]any)["what"], "the existing document was not clobbered")
+}
+
+func TestDeleteReachesNonStringIDsIntegration(t *testing.T) {
+	store := openIntegration(t, "key_typed_delete")
+	seedDocs(t, store, typedIDDocs(t))
+
+	stat, err := store.Delete(context.Background(), []string{"5", "2026-12-01T10:00:00Z", "absent"})
+
+	require.NoError(t, err)
+	require.Equal(t, 2, stat.Deleted)
+	require.Equal(t, 1, stat.Missing)
+	require.Len(t, idTypes(t, store), 2)
 }

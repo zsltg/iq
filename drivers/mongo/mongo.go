@@ -155,8 +155,10 @@ func databaseFromURI(uri string) (string, error) {
 }
 
 // Get fetches the documents whose _id matches one of keys and returns them keyed
-// by _id string. A key with no document is absent from the map. Empty keys short-circuit
-// with no round-trip.
+// by _id string. See KeyOf and idValues for how a key maps to an _id. A key with
+// no document is absent from the map. A key that matches two documents, for
+// example the string "5" and the integer 5, is an errAmbiguousKey error. Empty
+// keys short-circuit with no round-trip.
 func (s *Store) Get(ctx context.Context, keys []string) (map[string]any, error) {
 	if s.collection == "" {
 		return nil, errNoCollection
@@ -171,6 +173,7 @@ func (s *Store) Get(ctx context.Context, keys []string) (map[string]any, error) 
 		return nil, fmt.Errorf("mongodb find: %w", selectionCause(err))
 	}
 	defer func() { _ = cur.Close(ctx) }()
+	var ids []any
 	for cur.Next(ctx) {
 		var doc bson.M
 		if err := cur.Decode(&doc); err != nil {
@@ -178,9 +181,14 @@ func (s *Store) Get(ctx context.Context, keys []string) (map[string]any, error) 
 		}
 		key, val := Document(ctx, doc, s.decimal)
 		out[key] = val
+		ids = append(ids, doc["_id"])
 	}
 	if err := cur.Err(); err != nil {
 		return nil, fmt.Errorf("mongodb cursor: %w", selectionCause(err))
+	}
+	// Two documents can share one key. The map keeps only one of them, so refuse.
+	if _, err := resolveIDs(keys, ids); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
@@ -219,6 +227,14 @@ func (s *Store) scanWith(ctx context.Context, filter bson.M, fn func(batch map[s
 			return fmt.Errorf("mongodb decode: %w", err)
 		}
 		key, val := Document(ctx, doc, s.decimal)
+		// A page is a map, so it holds one document for each key. A second document
+		// with the same key starts a new page, and the caller sees both.
+		if _, dup := page[key]; dup {
+			if err := fn(page); err != nil {
+				return err
+			}
+			page = make(map[string]any, s.pageSize)
+		}
 		page[key] = val
 		if len(page) >= s.pageSize {
 			if err := fn(page); err != nil {

@@ -158,17 +158,17 @@ func TestNativeDocumentRefusals(t *testing.T) {
 }
 
 func TestRecordDocumentPicksTheReadingByForm(t *testing.T) {
-	plain, plainID, err := recordDocument(query.Record{Key: "k", Value: map[string]any{"n": 7}})
+	plain, plainID, err := recordDocument(query.Record{Key: "k", Value: map[string]any{"n": 7}}, nil)
 	require.NoError(t, err)
 	require.Equal(t, bson.M{"_id": "k", "n": 7}, plain)
 	require.Equal(t, "k", plainID)
 
-	native, nativeID, err := recordDocument(query.Record{Key: "k", Form: query.FormMongoEJSON, Value: map[string]any{"n": map[string]any{"$numberInt": "7"}}})
+	native, nativeID, err := recordDocument(query.Record{Key: "k", Form: query.FormMongoEJSON, Value: map[string]any{"n": map[string]any{"$numberInt": "7"}}}, nil)
 	require.NoError(t, err)
 	require.Equal(t, bson.D{{Key: "_id", Value: "k"}, {Key: "n", Value: int32(7)}}, native)
 	require.Equal(t, "k", nativeID)
 
-	typed, typedID, err := recordDocument(query.Record{Key: "7", Form: query.FormMongoEJSON, Value: map[string]any{"_id": map[string]any{"$numberInt": "7"}}})
+	typed, typedID, err := recordDocument(query.Record{Key: "7", Form: query.FormMongoEJSON, Value: map[string]any{"_id": map[string]any{"$numberInt": "7"}}}, nil)
 	require.NoError(t, err)
 	require.Equal(t, int32(7), typedID)
 	require.Equal(t, bson.D{{Key: "_id", Value: int32(7)}}, typed)

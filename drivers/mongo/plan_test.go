@@ -36,10 +36,13 @@ func TestExplainPlan(t *testing.T) {
 			},
 		},
 		{
-			name:       "streamable scan with pushed predicate",
-			keys:       selector.KeySet{Scan: true, Streamable: true},
-			pred:       predicate.Eq{Path: []string{"total"}, Value: "x"},
-			wantFilter: map[string]any{"total": "x"},
+			name: "streamable scan with pushed predicate",
+			keys: selector.KeySet{Scan: true, Streamable: true},
+			pred: predicate.Eq{Path: []string{"total"}, Value: "x"},
+			wantFilter: map[string]any{"$or": bson.A{
+				bson.M{"total": "x"},
+				bson.M{"total": bson.M{"$type": stringLikeA}},
+			}},
 			wantOps: []string{
 				"find(<filter>): server-side pre-filter, then the full jq re-runs client-side",
 				"cursor streamed in batches of 100",
@@ -96,9 +99,14 @@ func TestExplainPlanStages(t *testing.T) {
 func TestExplainPlanReadsTheDecimalMode(t *testing.T) {
 	pred := predicate.Regex{Path: []string{"price"}, Pattern: "^9"}
 	keys := selector.KeySet{Scan: true, Streamable: true}
-	plain := map[string]any{"price": bson.M{"$regex": "^9"}}
+	// A regex also matches the string-like types in every mode.
+	plain := map[string]any{"$or": bson.A{
+		bson.M{"price": bson.M{"$regex": "^9"}},
+		bson.M{"price": bson.M{"$type": stringLikeA}},
+	}}
 	widened := map[string]any{"$or": bson.A{
 		bson.M{"price": bson.M{"$regex": "^9"}},
+		bson.M{"price": bson.M{"$type": stringLikeA}},
 		bson.M{"price": bson.M{"$type": "decimal"}},
 	}}
 	require.Equal(t, plain, ExplainPlan(keys, pred, false, numfmt.DecimalNumber).Filter)

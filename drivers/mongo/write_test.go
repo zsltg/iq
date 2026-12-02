@@ -60,7 +60,7 @@ func TestDocumentFor(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := documentFor(tt.rec)
+			got, err := plainDocument(tt.rec)
 			if tt.wantErr {
 				require.ErrorContains(t, err, "is not a JSON object")
 				return
@@ -103,7 +103,7 @@ func TestDocumentForBigInt(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			n, ok := new(big.Int).SetString(tt.in, 10)
 			require.True(t, ok)
-			doc, err := documentFor(query.Record{Key: "k", Value: map[string]any{"a": map[string]any{"b": []any{n}}}})
+			doc, err := plainDocument(query.Record{Key: "k", Value: map[string]any{"a": map[string]any{"b": []any{n}}}})
 			if tt.err != "" {
 				require.ErrorContains(t, err, `mongodb: key "k": field "a.b[0]": integer `)
 				require.ErrorContains(t, err, tt.err)
@@ -132,7 +132,7 @@ func TestDocumentForBigIntNamesTheFirstBadFieldInSortedOrder(t *testing.T) {
 	over := new(big.Int).Exp(big.NewInt(10), big.NewInt(40), nil)
 	over.Add(over, big.NewInt(1))
 	// Two bad fields: the error names the first by sorted field name.
-	_, err := documentFor(query.Record{Key: "k", Value: map[string]any{"z": over, "b": over, "_id": over}})
+	_, err := plainDocument(query.Record{Key: "k", Value: map[string]any{"z": over, "b": over, "_id": over}})
 	require.EqualError(t, err, `mongodb: key "k": field "b": integer 1000000000... (41 digits) has more digits than a Decimal128 holds (34)`)
 }
 
@@ -164,4 +164,14 @@ func mustOID(t *testing.T, hex string) bson.ObjectID {
 	oid, err := bson.ObjectIDFromHex(hex)
 	require.NoError(t, err)
 	return oid
+}
+
+// plainDocument builds the document of a record as a write onto an empty
+// collection does, so its _id is idValue(key).
+func plainDocument(r query.Record) (bson.M, error) {
+	var id any
+	if r.Key != "" {
+		id = idValue(r.Key)
+	}
+	return documentFor(r, id)
 }
