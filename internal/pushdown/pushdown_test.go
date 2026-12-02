@@ -188,6 +188,18 @@ func TestCompileNotPushable(t *testing.T) {
 		{"select after a second iterator", `.[] | .[] | select(.a == 1)`},
 		{"select after a comma stage", `.[] | .a, .b | select(.c == 1)`},
 		{"select after an index stage", `.[] | .[0] | select(.c == 1)`},
+		// A float64 rounds an integer at or past 2^53, and the backend compares the
+		// rounded value exactly. Each form stays on the client.
+		{"eq at 2^53 plus one", `.[] | select(.n == 9007199254740993)`},
+		{"ne at 2^53 plus one", `.[] | select(.n != 9007199254740993)`},
+		{"lt at 2^53 plus one", `.[] | select(.n < 9007199254740993)`},
+		{"le at 2^53 plus one", `.[] | select(.n <= 9007199254740993)`},
+		{"gt at 2^53", `.[] | select(.n > 9007199254740992)`},
+		{"literal on the left at 2^53 plus one", `.[] | select(9007199254740993 == .n)`},
+		{"negated eq at 2^53 plus one", `.[] | select(.n == 9007199254740993 | not)`},
+		{"or with one inexact literal", `.[] | select(.n == 9007199254740993 or .n == 7)`},
+		{"length at 2^53", `.[] | select(.a | length == 9007199254740992)`},
+		{"large float literal", `.[] | select(.n == 1e20)`},
 		{"regex with lookahead", `.[] | select(.a | test("(?=x)"))`},
 		{"regex with backreference", `.[] | select(.a | test("(a)\\1"))`},
 		{"regex with unicode property", `.[] | select(.a | test("\\p{L}"))`},

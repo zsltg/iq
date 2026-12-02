@@ -290,18 +290,6 @@
    "line": 127
   },
   {
-   "id": "7d928d6fc391cca2558e457578feb8e8",
-   "file": "internal/pushdown/pushdown.go",
-   "mutator": "numbers/decrementer",
-   "line": 599
-  },
-  {
-   "id": "0153fe57aa10de9180740096dab9718d",
-   "file": "internal/pushdown/pushdown.go",
-   "mutator": "numbers/incrementer",
-   "line": 599
-  },
-  {
    "id": "86aeab55ccdf60a8c57b260d950a79b1",
    "file": "drivers/dynamodb/dynamodb.go",
    "mutator": "expression/context-nil",
@@ -2652,8 +2640,8 @@
    "file": "drivers/neo4j/props.go",
    "mutator": "statement/return",
    "line": 117
-   },
-   {
+  },
+  {
    "id": "da2b1727dffd9441e7de61c741457e61",
    "file": "drivers/file/detect.go",
    "mutator": "statement/return",
@@ -2700,6 +2688,18 @@
    "file": "drivers/redis/write.go",
    "mutator": "expression/context-nil",
    "line": 165
+  },
+  {
+   "id": "729a89738ed17db3901869f043cd8c53",
+   "file": "internal/pushdown/pushdown.go",
+   "mutator": "numbers/decrementer",
+   "line": 812
+  },
+  {
+   "id": "1473ef97b90319ab619d3be19783ea29",
+   "file": "internal/pushdown/pushdown.go",
+   "mutator": "numbers/incrementer",
+   "line": 812
   }
  ]
 }

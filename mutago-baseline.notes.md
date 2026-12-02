@@ -177,8 +177,8 @@ because the mutation cannot change what the function returns. Each was verified 
 mutation applied to the real file, the whole package suite still green — before acceptance. The
 fifth survivor, conjuncts.go:40, was already accepted on an earlier branch and is justified
 above.
-- 7d928d6fc391cca2558e457578feb8e8 internal/pushdown/pushdown.go:599 numbers/decrementer — `strconv.ParseFloat(t.Number, 64)` → bitSize 63; ParseFloat special-cases only bitSize 32 and sends every other value down the 64-bit path, so the parsed float is identical (same reasoning as the drivers/mongo normalize.go:86 pair).
-- 0153fe57aa10de9180740096dab9718d internal/pushdown/pushdown.go:599 numbers/incrementer — the same site with bitSize 65, identical for the same reason.
+- 729a89738ed1 internal/pushdown/pushdown.go:812 numbers/decrementer — `strconv.ParseFloat(text, 64)` in `numberLiteral` → bitSize 63; ParseFloat special-cases only bitSize 32 and sends every other value down the 64-bit path, so the parsed float is identical (same reasoning as the drivers/mongo normalize.go:86 pair). The site moved here from `literalOf`, which replaced the ids 7d928d6fc391 and 0153fe57aa10.
+- 1473ef97b903 internal/pushdown/pushdown.go:812 numbers/incrementer — the same site with bitSize 65, identical for the same reason.
 
 ## drivers/dynamodb — full-scan equivalents (accepted 2026-08-31, test/dynamodb-mutation branch)
 First full scan of the package (only its diff lines had ever been gated): 85 escapes, 65 of

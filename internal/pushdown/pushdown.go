@@ -7,6 +7,7 @@
 package pushdown
 
 import (
+	"math"
 	"strconv"
 	"strings"
 
@@ -770,6 +771,9 @@ func isKeyIndex(idx *gojq.Index) bool {
 	return idx.Start != nil
 }
 
+// maxExactInt is 2^53. Below it a float64 holds every integer exactly.
+const maxExactInt = 1 << 53
+
 // literalOf returns the JSON scalar value of a query that is exactly a number,
 // string, boolean, or null literal, or ok=false otherwise.
 func literalOf(q *gojq.Query) (any, bool) {
@@ -782,11 +786,7 @@ func literalOf(q *gojq.Query) (any, bool) {
 	}
 	switch t.Type {
 	case gojq.TermTypeNumber:
-		f, err := strconv.ParseFloat(t.Number, 64)
-		if err != nil {
-			return nil, false
-		}
-		return f, true
+		return numberLiteral(t.Number)
 	case gojq.TermTypeString:
 		if t.Str == nil || len(t.Str.Queries) != 0 {
 			return nil, false
@@ -801,6 +801,19 @@ func literalOf(q *gojq.Query) (any, bool) {
 	default:
 		return nil, false
 	}
+}
+
+// numberLiteral parses the text of a jq number literal. It refuses a magnitude
+// at or past 2^53: there a float64 no longer holds every integer, so the value
+// may differ from the exact one that gojq compares. A backend compares the
+// rounded value exactly and would miss documents, so the client filter keeps
+// the predicate. A fraction below the bound parses as gojq parses it.
+func numberLiteral(text string) (any, bool) {
+	f, err := strconv.ParseFloat(text, 64)
+	if err != nil || math.Abs(f) >= maxExactInt {
+		return nil, false
+	}
+	return f, true
 }
 
 // flattenAnd concatenates nodes into one And, absorbing any nested Ands.

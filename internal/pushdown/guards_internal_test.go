@@ -547,6 +547,11 @@ func TestLiteralOf(t *testing.T) {
 		wantK bool
 	}{
 		{"a number", func(t *testing.T) *gojq.Query { return mustParse(t, "1") }, 1.0, true},
+		{"the largest exact integer", func(t *testing.T) *gojq.Query { return mustParse(t, "9007199254740991") }, 9007199254740991.0, true},
+		{"2^53 is not pushed", func(t *testing.T) *gojq.Query { return mustParse(t, "9007199254740992") }, nil, false},
+		{"2^53 plus one is not pushed", func(t *testing.T) *gojq.Query { return mustParse(t, "9007199254740993") }, nil, false},
+		{"a large float is not pushed", func(t *testing.T) *gojq.Query { return mustParse(t, "1e20") }, nil, false},
+		{"a fraction is pushed", func(t *testing.T) *gojq.Query { return mustParse(t, "1.5") }, 1.5, true},
 		{"a string", func(t *testing.T) *gojq.Query { return mustParse(t, `"x"`) }, "x", true},
 		{"true", func(t *testing.T) *gojq.Query { return mustParse(t, "true") }, true, true},
 		{"false", func(t *testing.T) *gojq.Query { return mustParse(t, "false") }, false, true},

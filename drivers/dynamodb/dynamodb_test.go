@@ -14,6 +14,7 @@ import (
 
 	"github.com/zsltg/iq/internal/numfmt"
 	"github.com/zsltg/iq/internal/predicate"
+	"github.com/zsltg/iq/internal/query"
 )
 
 // book builds a books-table item with an integer partition key id.
@@ -228,4 +229,32 @@ func keysOf(m map[string]any) []string {
 		out = append(out, k)
 	}
 	return out
+}
+
+// TestCompileKeepsNumbersBeyondFloat64Precision pins that a literal at or above
+// 2^53 is not pushed. A pushed float64 literal 9007199254740993 would become
+// 9007199254740992, and the server would drop the item that holds 9007199254740993.
+func TestCompileKeepsNumbersBeyondFloat64Precision(t *testing.T) {
+	ks, attrs := hashKey("id", types.ScalarAttributeTypeS)
+	st := seedTable(t, "bigint_items", ks, attrs,
+		map[string]types.AttributeValue{
+			"id": &types.AttributeValueMemberS{Value: "n993"},
+			"n":  &types.AttributeValueMemberN{Value: "9007199254740993"},
+		},
+		map[string]types.AttributeValue{
+			"id": &types.AttributeValueMemberS{Value: "n992"},
+			"n":  &types.AttributeValueMemberN{Value: "9007199254740992"},
+		},
+	)
+
+	var got []any
+	err := query.NewJQEngine(st).Run(context.Background(),
+		".[] | select(.n == 9007199254740993) | .id",
+		query.RunOptions{Compile: true},
+		func(v any) error {
+			got = append(got, v)
+			return nil
+		})
+	require.NoError(t, err)
+	require.Equal(t, []any{"n993"}, got)
 }
