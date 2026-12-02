@@ -160,17 +160,15 @@ func resolveKeys(ctx context.Context, coll *mongo.Collection, keys []string) (ma
 	if err != nil {
 		return nil, fmt.Errorf("mongodb find: %w", selectionCause(err))
 	}
-	defer func() { _ = cur.Close(ctx) }()
-	var ids []any
-	for cur.Next(ctx) {
-		var doc bson.M
-		if err := cur.Decode(&doc); err != nil {
-			return nil, fmt.Errorf("mongodb decode: %w", err)
-		}
-		ids = append(ids, doc["_id"])
+	var docs []struct {
+		ID any `bson:"_id"`
 	}
-	if err := cur.Err(); err != nil {
+	if err := cur.All(ctx, &docs); err != nil {
 		return nil, fmt.Errorf("mongodb cursor: %w", selectionCause(err))
+	}
+	ids := make([]any, len(docs))
+	for i, d := range docs {
+		ids[i] = d.ID
 	}
 	return resolveIDs(keys, ids)
 }

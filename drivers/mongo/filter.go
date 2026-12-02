@@ -250,7 +250,7 @@ func cmpFilter(c predicate.Cmp) bson.M {
 // length 0.
 func sizeFilter(s predicate.Size) bson.M {
 	path := strings.Join(s.Path, ".")
-	types := withStringLike([]string{"string", "object", "number"}, true)
+	types := asA(slices.Concat([]string{"string", "object", "number"}, stringLike))
 	clauses := bson.A{
 		bson.M{path: bson.M{"$size": s.N}},
 		bson.M{path: bson.M{"$type": types}},
