@@ -157,12 +157,8 @@ func KeyOf(id any) string {
 		return t.Hex()
 	case string:
 		return t
-	case int32:
-		return strconv.FormatInt(int64(t), 10)
-	case int64:
-		return strconv.FormatInt(t, 10)
-	case int:
-		return strconv.Itoa(t)
+	case int32, int64, int:
+		return fmt.Sprintf("%d", t)
 	case float64:
 		return floatKey(t)
 	case bson.DateTime:
