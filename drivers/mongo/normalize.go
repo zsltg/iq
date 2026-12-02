@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -145,8 +146,9 @@ func normalizeSlice(a []any, dec numfmt.DecimalMode, h *numfmt.Hits) []any {
 // KeyOf renders the _id of a document to the string key that the collection is
 // keyed by. idValues is its inverse: it turns a key back into the candidate _id
 // values. An ObjectID becomes its hex string. A string _id is itself. An integer
-// becomes its decimal text. A date becomes the same RFC 3339 text that Normalize
-// shows for it. Other scalars use their natural form. It is exported so a dump
+// becomes its decimal text, and so does a whole double (see floatKey). A date
+// becomes the same RFC 3339 text that Normalize shows for it. Other scalars use
+// their natural form. It is exported so a dump
 // reader keys mongodump/mongoexport documents exactly as a live collection scan
 // does.
 func KeyOf(id any) string {
@@ -161,6 +163,8 @@ func KeyOf(id any) string {
 		return strconv.FormatInt(t, 10)
 	case int:
 		return strconv.Itoa(t)
+	case float64:
+		return floatKey(t)
 	case bson.DateTime:
 		return t.Time().UTC().Format(time.RFC3339Nano)
 	case time.Time:
@@ -308,4 +312,15 @@ func resolveIDs(keys []string, ids []any) (map[string]any, error) {
 		}
 	}
 	return out, nil
+}
+
+// floatKey renders a double _id as a key. A whole double inside the int64 range
+// becomes its decimal text, for example "1000000" and not "1e+06". That text is
+// the int64 candidate of idValues, and the server compares an int64 with a double
+// by value. So the key reads back. Any other double keeps its %v form.
+func floatKey(f float64) string {
+	if f == math.Trunc(f) && math.Abs(f) < 1<<63 {
+		return strconv.FormatInt(int64(f), 10)
+	}
+	return fmt.Sprintf("%v", f)
 }
