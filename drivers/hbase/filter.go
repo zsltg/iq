@@ -71,7 +71,7 @@ func eqToFilter(types typeMap, eq predicate.Eq) (filter.Filter, bool) {
 	}
 	family, qualifier := eq.Path[0], eq.Path[1]
 	ct := colTypeFor(types, family, qualifier)
-	if isFixedWidth(ct) {
+	if isNumeric(ct) {
 		if _, isString := eq.Value.(string); isString {
 			// A cell of the wrong width shows as a string, and NaN and Infinity
 			// show as strings. The comparator would encode the text as a number
@@ -90,9 +90,10 @@ func eqToFilter(types typeMap, eq predicate.Eq) (filter.Filter, bool) {
 	return column(b), true
 }
 
-// isFixedWidth reports whether t is a declared numeric or bool column.
-func isFixedWidth(t colType) bool {
-	return t == ctInt || t == ctLong || t == ctDouble || t == ctBool
+// isNumeric reports whether t is a declared int, long, or double column. A bool
+// column needs no check, because encodeCell already refuses a string for it.
+func isNumeric(t colType) bool {
+	return t == ctInt || t == ctLong || t == ctDouble
 }
 
 // autoBinaryAlternative handles a string literal on an undeclared column. The read

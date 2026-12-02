@@ -171,6 +171,12 @@ func TestEqToFilterValues(t *testing.T) {
 			want:  columnFilter([]byte("/w=")),
 		},
 		{
+			name:  "auto base64 with stray low bits keeps one filter",
+			ct:    ctAuto,
+			value: "/x==",
+			want:  columnFilter([]byte("/x==")),
+		},
+		{
 			name:  "bytes column decodes the base64",
 			ct:    ctBytes,
 			value: "/w==",
