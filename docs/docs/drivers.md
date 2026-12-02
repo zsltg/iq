@@ -924,7 +924,7 @@ The key of a document is its `_id` as text. A key and an `_id` map in both direc
 
 To find the document of a key, `iq` matches the key as a string. It also matches the key as an `ObjectID` if the key is 24 hex characters. It also matches the key as an integer if the key is the plain decimal text of an `int64` (so not `05` or `+5`). It also matches the key as a date if the key is the RFC 3339 text that `iq` gives that date. The server compares an integer with every numeric type, so one integer match also finds an `int32` or a `double`.
 
-Two documents can have the same key. For example, the string `"5"` and the integer `5` are two different `_id` values in MongoDB. If a key read, a `--insert`, or `iq data delete` finds two documents for one key, it stops with an error and changes nothing:
+Two documents can have the same key. For example, the string `"5"` and the integer `5` are two different `_id` values in MongoDB. If a key read, a `--insert`, or `iq data delete` finds two documents for one key, it stops with an error. A `Get` and a `Put` refuse the whole batch and change nothing. `iq data delete` resolves every key before it deletes any, so it is all-or-nothing for each call. A `--insert` writes in pages of 500 records, and an error does not undo the pages that it already wrote:
 
 ```text
 mongodb: ambiguous key "5": matches 2 documents with _id types int and string. Select one by type with select(._id == ...), or use iq exec

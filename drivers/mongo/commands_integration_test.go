@@ -86,7 +86,7 @@ func (r *recorder) unmarked() []string {
 }
 
 // monitored points the store at a second client whose commands the returned
-// recorder sees. Seed the collection before the call.
+// recorder sees. Each client is disconnected once. Seed the collection before the call.
 func monitored(t *testing.T, store *Store) *recorder {
 	t.Helper()
 	rec := &recorder{}
@@ -96,14 +96,22 @@ func monitored(t *testing.T, store *Store) *recorder {
 	})
 	client, err := mongo.Connect(opts)
 	require.NoError(t, err)
+	// The store closes the new client. The cleanup here closes the one that it replaces.
+	original := store.client
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_ = client.Disconnect(ctx)
+		require.NoError(t, original.Disconnect(ctx))
 	})
 	store.client = client
 	store.db = client.Database(store.db.Name())
 	return rec
+}
+
+// opContext gives one integration operation a deadline.
+func opContext(t *testing.T) (context.Context, context.CancelFunc) {
+	t.Helper()
+	return context.WithTimeout(context.Background(), 30*time.Second)
 }
 
 // manyDocs returns n string-keyed documents named k0..k(n-1). More than 101 of
@@ -123,7 +131,10 @@ func TestResolveKeysFindsOnlyTheNamedIDsAndProjectsThemIntegration(t *testing.T)
 	seedDocs(t, store, []any{bson.M{"_id": "a", "n": 1}, bson.M{"_id": "other", "n": 2}})
 	rec := monitored(t, store)
 
-	got, err := resolveKeys(context.Background(), store.db.Collection(store.collection), []string{"a", "absent"})
+	ctx, cancel := opContext(t)
+	defer cancel()
+
+	got, err := resolveKeys(ctx, store.db.Collection(store.collection), []string{"a", "absent"})
 
 	require.NoError(t, err)
 	require.Equal(t, map[string]any{"a": "a"}, got)
@@ -172,7 +183,9 @@ func TestWritesKeepTheContextOnEveryCommandIntegration(t *testing.T) {
 			store := openIntegration(t, "ctx_"+tt.want[len(tt.want)-1])
 			seedDocs(t, store, docs)
 			rec := monitored(t, store)
-			ctx := context.WithValue(context.Background(), ctxMarker{}, true)
+			base, cancel := opContext(t)
+			defer cancel()
+			ctx := context.WithValue(base, ctxMarker{}, true)
 
 			require.NoError(t, tt.run(ctx, store))
 
@@ -202,7 +215,9 @@ func TestCancelledContextStopsEachRoundTripIntegration(t *testing.T) {
 			store := openIntegration(t, "cancel_after_find")
 			seedDocs(t, store, docs)
 			rec := monitored(t, store)
-			ctx, cancel := context.WithCancel(context.Background())
+			base, baseCancel := opContext(t)
+			defer baseCancel()
+			ctx, cancel := context.WithCancel(base)
 			defer cancel()
 			rec.cancelOnFind = cancel
 			store.pageSize = 500
@@ -221,7 +236,10 @@ func TestDeleteOfOnlyMissingKeysSendsNoDeleteIntegration(t *testing.T) {
 	seedDocs(t, store, []any{bson.M{"_id": "a"}})
 	rec := monitored(t, store)
 
-	stat, err := store.Delete(context.Background(), []string{"x", "y"})
+	ctx, cancel := opContext(t)
+	defer cancel()
+
+	stat, err := store.Delete(ctx, []string{"x", "y"})
 
 	require.NoError(t, err)
 	require.Equal(t, query.DeleteStat{Deleted: 0, Missing: 2}, stat)
@@ -268,7 +286,10 @@ func TestInsertOnlyWritesAndCountsSkipsIntegration(t *testing.T) {
 			seedDocs(t, store, []any{bson.M{"_id": "a", "n": 0}})
 			rec := monitored(t, store)
 
-			stat, err := store.Put(context.Background(), tt.batch, query.InsertOnly)
+			ctx, cancel := opContext(t)
+			defer cancel()
+
+			stat, err := store.Put(ctx, tt.batch, query.InsertOnly)
 
 			require.NoError(t, err)
 			require.Equal(t, tt.wantStat, stat)
@@ -281,8 +302,10 @@ func TestScanStopsWhenThePageOfADuplicateKeyFailsIntegration(t *testing.T) {
 	store := openIntegration(t, "scan_dup_flush_error")
 	seedDocs(t, store, ambiguousDocs())
 	calls := 0
+	ctx, cancel := opContext(t)
+	defer cancel()
 
-	err := store.ScanBatches(context.Background(), func(map[string]any) error {
+	err := store.ScanBatches(ctx, func(map[string]any) error {
 		calls++
 		if calls == 1 {
 			return errTest

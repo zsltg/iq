@@ -176,6 +176,27 @@ func TestResolveIDs(t *testing.T) {
 			map[string]any{"5": int32(5), "2026-12-01T10:00:00Z": date, "507f1f77bcf86cd799439011": oid},
 			"",
 		},
+		{
+			"an upper case hex key finds its ObjectID",
+			[]string{"507F1F77BCF86CD799439011"},
+			[]any{oid},
+			map[string]any{"507F1F77BCF86CD799439011": oid},
+			"",
+		},
+		{
+			"an upper case hex key does not take a lower case string id",
+			[]string{"507F1F77BCF86CD799439011"},
+			[]any{"507f1f77bcf86cd799439011"},
+			map[string]any{},
+			"",
+		},
+		{
+			"an upper case hex string id and an ObjectID share a key",
+			[]string{"507F1F77BCF86CD799439011"},
+			[]any{"507F1F77BCF86CD799439011", oid},
+			nil,
+			`matches 2 documents with _id types objectId and string`,
+		},
 		{"a key without a document is absent", []string{"a", "b"}, []any{"b"}, map[string]any{"b": "b"}, ""},
 		{
 			"string and int share a key",

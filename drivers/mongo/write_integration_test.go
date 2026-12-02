@@ -389,6 +389,38 @@ func TestDeleteRefusesAnAmbiguousKeyIntegration(t *testing.T) {
 	require.Len(t, idTypes(t, store), 3, "nothing was deleted")
 }
 
+func TestDeleteRefusesAnAmbiguousKeyInALaterChunkBeforeAnyDeleteIntegration(t *testing.T) {
+	store := openIntegration(t, "key_ambiguous_delete_chunks")
+	seedDocs(t, store, append(ambiguousDocs(), bson.M{"_id": "first"}))
+	store.pageSize = 1
+
+	_, err := store.Delete(context.Background(), []string{"first", "5"})
+
+	require.ErrorIs(t, err, errAmbiguousKey)
+	require.Len(t, idTypes(t, store), 3, "the first chunk was not deleted")
+}
+
+func TestDeleteFindsAnUpperCaseObjectIDKeyIntegration(t *testing.T) {
+	store := openIntegration(t, "key_upper_hex_delete")
+	oid, err := bson.ObjectIDFromHex("507f1f77bcf86cd799439011")
+	require.NoError(t, err)
+	seedDocs(t, store, []any{bson.M{"_id": oid}})
+
+	stat, err := store.Delete(context.Background(), []string{"507F1F77BCF86CD799439011"})
+
+	require.NoError(t, err)
+	require.Equal(t, query.DeleteStat{Deleted: 1}, stat)
+}
+
+func TestInsertOnlyRefusesABadValueOfAnExistingKeyIntegration(t *testing.T) {
+	store := openIntegration(t, "insert_only_bad_value")
+	seedDocs(t, store, []any{bson.M{"_id": "a"}})
+
+	_, err := store.Put(context.Background(), []query.Record{{Key: "a", Value: 42}}, query.InsertOnly)
+
+	require.Error(t, err)
+}
+
 func TestPutRefusesAnAmbiguousKeyIntegration(t *testing.T) {
 	modes := []struct {
 		name string

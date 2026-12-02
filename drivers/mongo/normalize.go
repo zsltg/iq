@@ -183,19 +183,46 @@ func idValues(keys []string) bson.A {
 	out := make(bson.A, 0, len(keys))
 	for _, k := range keys {
 		out = append(out, k)
-		if oid, err := bson.ObjectIDFromHex(k); err == nil {
-			out = append(out, oid)
-		}
-		if n, err := strconv.ParseInt(k, 10, 64); err == nil && strconv.FormatInt(n, 10) == k {
-			out = append(out, n)
-		}
-		if t, err := time.Parse(time.RFC3339Nano, k); err == nil {
-			if d := bson.NewDateTimeFromTime(t); KeyOf(d) == k {
-				out = append(out, d)
-			}
-		}
+		out = appendIfSet(out, objectIDCandidate(k))
+		out = appendIfSet(out, intCandidate(k))
+		out = appendIfSet(out, dateCandidate(k))
 	}
 	return out
+}
+
+// appendIfSet adds the candidate to out when there is one.
+func appendIfSet(out bson.A, candidate any) bson.A {
+	if candidate == nil {
+		return out
+	}
+	return append(out, candidate)
+}
+
+// objectIDCandidate returns the ObjectID that the key encodes, or nil.
+func objectIDCandidate(k string) any {
+	if oid, err := bson.ObjectIDFromHex(k); err == nil {
+		return oid
+	}
+	return nil
+}
+
+// intCandidate returns the int64 that the key spells in canonical decimal text,
+// or nil.
+func intCandidate(k string) any {
+	if n, err := strconv.ParseInt(k, 10, 64); err == nil && strconv.FormatInt(n, 10) == k {
+		return n
+	}
+	return nil
+}
+
+// dateCandidate returns the date whose KeyOf text is the key, or nil.
+func dateCandidate(k string) any {
+	t, err := time.Parse(time.RFC3339Nano, k)
+	d := bson.NewDateTimeFromTime(t)
+	if err == nil && KeyOf(d) == k {
+		return d
+	}
+	return nil
 }
 
 // errAmbiguousKey is the cause of an error for a key that matches more than one
@@ -244,6 +271,25 @@ func groupByKey(ids []any) map[string][]any {
 	return out
 }
 
+// documentsOf lists the _id values that the key k names. These are the ids that
+// KeyOf renders as k. If k is 24-character hex in upper or mixed case, idValues
+// matched it to an ObjectID, and KeyOf renders that ObjectID in lower case. So
+// the ObjectIDs under the lower case form of k count too. A string _id under
+// that lower case form is a different key and does not count.
+func documentsOf(byKey map[string][]any, k string) []any {
+	found := slices.Clone(byKey[k])
+	lower := strings.ToLower(k)
+	if lower == k {
+		return found
+	}
+	for _, id := range byKey[lower] {
+		if _, isOID := id.(bson.ObjectID); isOID {
+			found = append(found, id)
+		}
+	}
+	return found
+}
+
 // resolveIDs maps each key to the _id of the one existing document that has the
 // key. ids are the _id values of the documents that matched the candidates of
 // the keys. A key with no document is absent from the result. A key with more than
@@ -253,7 +299,7 @@ func resolveIDs(keys []string, ids []any) (map[string]any, error) {
 	byKey := groupByKey(ids)
 	out := make(map[string]any, len(keys))
 	for _, k := range keys {
-		switch found := byKey[k]; len(found) {
+		switch found := documentsOf(byKey, k); len(found) {
 		case 0:
 		case 1:
 			out[k] = found[0]

@@ -97,13 +97,14 @@ func insertOnly(ctx context.Context, coll *mongo.Collection, batch []query.Recor
 	docs := make([]any, 0, len(batch))
 	skipped := 0
 	for _, r := range batch {
-		if _, found := existing[r.Key]; found && usesKey(r) {
-			skipped++
-			continue
-		}
+		// Build the document first, so a bad value is an error even when the key exists.
 		doc, _, err := recordDocument(r, existing)
 		if err != nil {
 			return query.WriteStat{}, err
+		}
+		if _, found := existing[r.Key]; found && usesKey(r) {
+			skipped++
+			continue
 		}
 		docs = append(docs, doc)
 	}
@@ -372,40 +373,69 @@ func (s *Store) Drop(ctx context.Context) error {
 
 // Delete removes the named keys. Each chunk of pageSize keys first finds the
 // existing _id of each key with resolveKeys, so a key reaches a document with an
-// integer or date _id too. Then deleteMany({_id: {$in: ids}}) removes the found
-// documents. A key with no document counts as Missing. A key with two documents is
-// an errAmbiguousKey error, and the chunk deletes nothing. The caller dedupes the
-// keys, so the count maps one-to-one. The ids ride as a bound bson value and are
-// never concatenated.
+// integer or date _id too. Every chunk is resolved before the first delete. So a
+// key with two documents is an errAmbiguousKey error, and the call deletes
+// nothing, even in a later chunk. Then deleteMany({_id: {$in: ids}}) removes the
+// found documents of each chunk. A key with no document counts as Missing. The
+// caller dedupes the keys, so the count maps one-to-one. The ids ride as a bound
+// bson value and are never concatenated.
 func (s *Store) Delete(ctx context.Context, keys []string) (query.DeleteStat, error) {
 	if s.collection == "" {
 		return query.DeleteStat{}, errNoCollection
 	}
 	coll := s.db.Collection(s.collection)
-	var stat query.DeleteStat
+	var plans []deletePlan
 	for chunk := range slices.Chunk(keys, s.pageSize) {
-		existing, err := resolveKeys(ctx, coll, chunk)
+		plan, err := planDelete(ctx, coll, chunk)
 		if err != nil {
 			return query.DeleteStat{}, err
 		}
-		ids := make(bson.A, 0, len(existing))
-		for _, k := range chunk {
-			if id, found := existing[k]; found {
-				ids = append(ids, id)
-			}
+		plans = append(plans, plan)
+	}
+	var stat query.DeleteStat
+	for _, plan := range plans {
+		if err := plan.run(ctx, coll, &stat); err != nil {
+			return query.DeleteStat{}, err
 		}
-		deleted := 0
-		if len(ids) > 0 {
-			res, err := coll.DeleteMany(ctx, bson.M{"_id": bson.M{"$in": ids}})
-			if err != nil {
-				return query.DeleteStat{}, fmt.Errorf("mongodb delete: %w", selectionCause(err))
-			}
-			deleted = int(res.DeletedCount)
-		}
-		stat.Deleted += deleted
-		stat.Missing += len(chunk) - deleted
 	}
 	return stat, nil
+}
+
+// deletePlan is the resolved delete of one chunk of keys: the _id of each found
+// document, and the number of keys in the chunk.
+type deletePlan struct {
+	ids  bson.A
+	keys int
+}
+
+// planDelete resolves the keys of one chunk to the _id values to delete.
+func planDelete(ctx context.Context, coll *mongo.Collection, chunk []string) (deletePlan, error) {
+	existing, err := resolveKeys(ctx, coll, chunk)
+	if err != nil {
+		return deletePlan{}, err
+	}
+	ids := make(bson.A, 0, len(existing))
+	for _, k := range chunk {
+		if id, found := existing[k]; found {
+			ids = append(ids, id)
+		}
+	}
+	return deletePlan{ids: ids, keys: len(chunk)}, nil
+}
+
+// run deletes the documents of the plan and adds the counts to stat. A plan with
+// no found document sends no command.
+func (p deletePlan) run(ctx context.Context, coll *mongo.Collection, stat *query.DeleteStat) error {
+	if len(p.ids) > 0 {
+		res, err := coll.DeleteMany(ctx, bson.M{"_id": bson.M{"$in": p.ids}})
+		if err != nil {
+			return fmt.Errorf("mongodb delete: %w", selectionCause(err))
+		}
+		stat.Deleted += int(res.DeletedCount)
+		stat.Missing -= int(res.DeletedCount)
+	}
+	stat.Missing += p.keys
+	return nil
 }
 
 // TypedScan streams the whole collection as typed records, reusing the
