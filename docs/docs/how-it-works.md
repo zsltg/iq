@@ -71,6 +71,14 @@ after `.[]` up to the first stage that changes the item, such as `.b`, `map(...)
 or an object construction. A `select()` after such a stage tests a derived value,
 so pushdown leaves it to the client-side filter.
 
+Pushdown never pushes a number literal that a `float64` cannot hold exactly. A
+literal at or above 2^53 (9007199254740992) in magnitude, such as
+`9007199254740993` or `1e20`, stays in the client-side filter, and jq compares
+it exactly. A `float64` rounds `9007199254740993` to `9007199254740992`, and a
+server would compare the rounded value and miss records. The `--explain` output
+shows this test as `not compiled: not a pushable comparison`. The same bound
+applies to the client prefilter of a dump file.
+
 A driver can decode a stored number to a jq string. This happens for a
 fractional number under `--format.decimal=string`. It also happens for a number
 that `float64` cannot hold, such as `1e999`. The server and the prefilter still

@@ -18,6 +18,7 @@ import (
 
 	"github.com/zsltg/iq/internal/numfmt"
 	"github.com/zsltg/iq/internal/predicate"
+	"github.com/zsltg/iq/internal/query"
 	"github.com/zsltg/iq/internal/rawpred"
 )
 
@@ -759,4 +760,35 @@ func TestScanFilteredCountsARepeatedKeyTowardTheBatchSize(t *testing.T) {
 	require.Len(t, pages[1], 1)
 	plain := scanBatchesPages(t, st)
 	require.Equal(t, pages, plain)
+}
+
+// TestPrefilterKeepsIntegersAtFloat64Limit pins that the raw-byte prefilter drops
+// no record that jq keeps for a comparison against 2^53+1. A float64 cannot tell
+// 9007199254740992 from 9007199254740993, so the prefilter must not decide either.
+func TestPrefilterKeepsIntegersAtFloat64Limit(t *testing.T) {
+	dump := `{"key":"i64_992","type":"document","value":{"_id":"i64_992","n":9007199254740992}}
+{"key":"i64_993","type":"document","value":{"_id":"i64_993","n":9007199254740993}}
+{"key":"i32","type":"document","value":{"_id":"i32","n":7}}
+`
+	tests := []struct {
+		name   string
+		filter string
+		want   []any
+	}{
+		{"less than", ".[] | select(.n < 9007199254740993) | ._id", []any{"i32", "i64_992"}},
+		{"not equal", ".[] | select(.n != 9007199254740993) | ._id", []any{"i32", "i64_992"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			st, err := Open(writeDump(t, "big.jsonl", []byte(dump), ""), numfmt.DecimalAuto, CacheConfig{})
+			require.NoError(t, err)
+			var got []any
+			err = query.NewJQEngine(st).Run(context.Background(), tt.filter, query.RunOptions{Compile: true}, func(v any) error {
+				got = append(got, v)
+				return nil
+			})
+			require.NoError(t, err)
+			require.ElementsMatch(t, tt.want, got)
+		})
+	}
 }

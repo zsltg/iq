@@ -7,6 +7,7 @@
 package pushdown
 
 import (
+	"math"
 	"strconv"
 	"strings"
 
@@ -770,6 +771,9 @@ func isKeyIndex(idx *gojq.Index) bool {
 	return idx.Start != nil
 }
 
+// maxExactInt is 2^53. Below it a float64 holds every integer exactly.
+const maxExactInt = 1 << 53
+
 // literalOf returns the JSON scalar value of a query that is exactly a number,
 // string, boolean, or null literal, or ok=false otherwise.
 func literalOf(q *gojq.Query) (any, bool) {
@@ -783,7 +787,11 @@ func literalOf(q *gojq.Query) (any, bool) {
 	switch t.Type {
 	case gojq.TermTypeNumber:
 		f, err := strconv.ParseFloat(t.Number, 64)
-		if err != nil {
+		if err != nil || math.Abs(f) >= maxExactInt {
+			// At or past 2^53 a float64 no longer holds every integer, so f may
+			// differ from the exact value that gojq compares. A backend compares
+			// the rounded value exactly and would miss documents. Leave the
+			// predicate to the client filter.
 			return nil, false
 		}
 		return f, true

@@ -68,7 +68,8 @@ func TestEvalEq(t *testing.T) {
 		{"big int doc", `{"a":10000000000000000001}`, predicate.Eq{Path: []string{"a"}, Value: 5.0}, unknown},
 		{"fractional doc", `{"a":1.5}`, predicate.Eq{Path: []string{"a"}, Value: 1.5}, unknown},
 		{"leading whitespace object", "  {\"a\":5}", predicate.Eq{Path: []string{"a"}, Value: 5.0}, definiteYes},
-		{"exact 2^53 equal", `{"a":9007199254740992}`, predicate.Eq{Path: []string{"a"}, Value: 9007199254740992.0}, definiteYes},
+		{"2^53 unknown, the literal 2^53+1 rounds to it", `{"a":9007199254740992}`, predicate.Eq{Path: []string{"a"}, Value: 9007199254740992.0}, unknown},
+		{"below 2^53 equal", `{"a":9007199254740991}`, predicate.Eq{Path: []string{"a"}, Value: 9007199254740991.0}, definiteYes},
 		// A pred value of a Go type that the pushdown compiler never emits (an int, not a
 		// float64) is unknown. This holds whatever the type of the document value.
 		{"int value vs number doc", `{"a":5}`, predicate.Eq{Path: []string{"a"}, Value: 5}, unknown},
@@ -95,6 +96,7 @@ func TestEvalNe(t *testing.T) {
 		{"missing null value drops", `{"b":1}`, predicate.Ne{Path: []string{"a"}, Value: nil}, definiteNo},
 		{"fractional doc unknown", `{"a":1.5}`, predicate.Ne{Path: []string{"a"}, Value: 1.5}, unknown},
 		{"ambiguous unknown", `{"n":5}`, predicate.Ne{Path: []string{"n", "x"}, Value: 5.0}, unknown},
+		{"2^53 unknown, the literal 2^53+1 rounds to it", `{"a":9007199254740992}`, predicate.Ne{Path: []string{"a"}, Value: 9007199254740992.0}, unknown},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -586,8 +588,12 @@ func TestNumOrd(t *testing.T) {
 		{"exponent doc gives up", "1e3", 1000.0, 0, false},
 		{"big int doc gives up", "10000000000000000001", 5.0, 0, false},
 		{"doc at 2^53 plus one gives up", "9007199254740993", 5.0, 0, false},
-		{"both at 2^53 equal", "9007199254740992", 9007199254740992.0, 0, true},
-		{"both at negative 2^53 equal", "-9007199254740992", -9007199254740992.0, 0, true},
+		{"pv at 2^53 gives up", "9007199254740991", 9007199254740992.0, 0, false},
+		{"pv at negative 2^53 gives up", "-9007199254740991", -9007199254740992.0, 0, false},
+		{"doc at 2^53 gives up", "9007199254740992", 5.0, 0, false},
+		{"doc at negative 2^53 gives up", "-9007199254740992", -5.0, 0, false},
+		{"both below 2^53 equal", "9007199254740991", 9007199254740991.0, 0, true},
+		{"both above negative 2^53 equal", "-9007199254740991", -9007199254740991.0, 0, true},
 		{"doc at negative 2^53 minus one gives up", "-9007199254740993", -5.0, 0, false},
 		{"pv beyond exact gives up", "5", 1e60, 0, false},
 		{"pv beyond negative exact gives up", "5", -1e60, 0, false},
