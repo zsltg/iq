@@ -155,8 +155,10 @@ func databaseFromURI(uri string) (string, error) {
 }
 
 // Get fetches the documents whose _id matches one of keys and returns them keyed
-// by _id string. A key with no document is absent from the map. Empty keys short-circuit
-// with no round-trip.
+// by _id string. See KeyOf and idValues for how a key maps to an _id. A key with
+// no document is absent from the map. A key that matches two documents, for
+// example the string "5" and the integer 5, is an errAmbiguousKey error. Empty
+// keys short-circuit with no round-trip.
 func (s *Store) Get(ctx context.Context, keys []string) (map[string]any, error) {
 	if s.collection == "" {
 		return nil, errNoCollection
@@ -171,6 +173,7 @@ func (s *Store) Get(ctx context.Context, keys []string) (map[string]any, error) 
 		return nil, fmt.Errorf("mongodb find: %w", selectionCause(err))
 	}
 	defer func() { _ = cur.Close(ctx) }()
+	var ids []any
 	for cur.Next(ctx) {
 		var doc bson.M
 		if err := cur.Decode(&doc); err != nil {
@@ -178,9 +181,14 @@ func (s *Store) Get(ctx context.Context, keys []string) (map[string]any, error) 
 		}
 		key, val := Document(ctx, doc, s.decimal)
 		out[key] = val
+		ids = append(ids, doc["_id"])
 	}
 	if err := cur.Err(); err != nil {
 		return nil, fmt.Errorf("mongodb cursor: %w", selectionCause(err))
+	}
+	// Two documents can share one key. The map keeps only one of them, so refuse.
+	if _, err := resolveIDs(keys, ids); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
@@ -212,28 +220,61 @@ func (s *Store) scanWith(ctx context.Context, filter bson.M, fn func(batch map[s
 	}
 	defer func() { _ = cur.Close(ctx) }()
 
-	page := make(map[string]any, s.pageSize)
+	pg := &pager{size: s.pageSize, fn: fn, page: make(map[string]any, s.pageSize)}
 	for cur.Next(ctx) {
 		var doc bson.M
 		if err := cur.Decode(&doc); err != nil {
 			return fmt.Errorf("mongodb decode: %w", err)
 		}
 		key, val := Document(ctx, doc, s.decimal)
-		page[key] = val
-		if len(page) >= s.pageSize {
-			if err := fn(page); err != nil {
-				return err
-			}
-			page = make(map[string]any, s.pageSize)
+		if err := pg.add(key, val); err != nil {
+			return err
 		}
 	}
 	if err := cur.Err(); err != nil {
 		return fmt.Errorf("mongodb cursor: %w", selectionCause(err))
 	}
-	if len(page) > 0 {
-		return fn(page)
+	return pg.flushRest()
+}
+
+// pager groups documents into pages of at most size and hands each full page to fn.
+type pager struct {
+	size int
+	fn   func(batch map[string]any) error
+	page map[string]any
+}
+
+// add puts one document in the page. A page is a map, so it holds one document
+// for each key. A second document with the same key starts a new page, and the
+// caller sees both. A page that reaches size goes to fn at once.
+func (p *pager) add(key string, val any) error {
+	if _, dup := p.page[key]; dup {
+		if err := p.flush(); err != nil {
+			return err
+		}
+	}
+	p.page[key] = val
+	if len(p.page) >= p.size {
+		return p.flush()
 	}
 	return nil
+}
+
+// flush hands the page to fn and starts an empty page.
+func (p *pager) flush() error {
+	if err := p.fn(p.page); err != nil {
+		return err
+	}
+	p.page = make(map[string]any, p.size)
+	return nil
+}
+
+// flushRest hands the last partial page to fn. An empty page sends nothing.
+func (p *pager) flushRest() error {
+	if len(p.page) == 0 {
+		return nil
+	}
+	return p.fn(p.page)
 }
 
 // EstimateCount returns a cheap, approximate count of the documents of the

@@ -58,15 +58,23 @@ func TestOperationsHideTopology(t *testing.T) {
 			_, err := s.Query(ctx, []string{`{"ping":1}`})
 			return err
 		}},
-		{"upsert", "mongodb bulk write: ", func(ctx context.Context, s *Store) error {
+		{"upsert finds the key first", "mongodb find: ", func(ctx context.Context, s *Store) error {
 			_, err := s.Put(ctx, []query.Record{{Key: "a", Value: map[string]any{"x": 1}}}, query.Upsert)
 			return err
 		}},
-		{"insert only", "mongodb insert: ", func(ctx context.Context, s *Store) error {
+		{"upsert without a key", "mongodb bulk write: ", func(ctx context.Context, s *Store) error {
+			_, err := s.Put(ctx, []query.Record{{Value: map[string]any{"x": 1}}}, query.Upsert)
+			return err
+		}},
+		{"insert only finds the key first", "mongodb find: ", func(ctx context.Context, s *Store) error {
 			_, err := s.Put(ctx, []query.Record{{Key: "a", Value: map[string]any{"x": 1}}}, query.InsertOnly)
 			return err
 		}},
-		{"delete", "mongodb delete: ", func(ctx context.Context, s *Store) error {
+		{"insert only without a key", "mongodb insert: ", func(ctx context.Context, s *Store) error {
+			_, err := s.Put(ctx, []query.Record{{Value: map[string]any{"x": 1}}}, query.InsertOnly)
+			return err
+		}},
+		{"delete finds the key first", "mongodb find: ", func(ctx context.Context, s *Store) error {
 			_, err := s.Delete(ctx, []string{"a"})
 			return err
 		}},

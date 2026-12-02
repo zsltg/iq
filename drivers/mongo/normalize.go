@@ -7,8 +7,12 @@ package mongo
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
+	"math"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -140,39 +144,179 @@ func normalizeSlice(a []any, dec numfmt.DecimalMode, h *numfmt.Hits) []any {
 }
 
 // KeyOf renders the _id of a document to the string key that the collection is
-// keyed by. It is the inverse of how idValues turns a key back into candidate
-// _id matches. An ObjectID becomes its hex string. A string _id is itself.
-// Other scalars use their natural form. It is exported so a dump reader keys
-// mongodump/mongoexport documents exactly as a live collection scan does.
+// keyed by. idValues is its inverse: it turns a key back into the candidate _id
+// values. An ObjectID becomes its hex string. A string _id is itself. An integer
+// becomes its decimal text, and so does a whole double (see floatKey). A date
+// becomes the same RFC 3339 text that Normalize shows for it. Other scalars use
+// their natural form. It is exported so a dump
+// reader keys mongodump/mongoexport documents exactly as a live collection scan
+// does.
 func KeyOf(id any) string {
 	switch t := id.(type) {
 	case bson.ObjectID:
 		return t.Hex()
 	case string:
 		return t
-	case int32:
+	case int32, int64, int:
 		return fmt.Sprintf("%d", t)
-	case int64:
-		return fmt.Sprintf("%d", t)
-	case int:
-		return fmt.Sprintf("%d", t)
+	case float64:
+		return floatKey(t)
+	case bson.DateTime:
+		return t.Time().UTC().Format(time.RFC3339Nano)
+	case time.Time:
+		return t.UTC().Format(time.RFC3339Nano)
 	default:
 		return fmt.Sprintf("%v", t)
 	}
 }
 
-// idValues turns a requested string key into the candidate _id values to match.
-// These are the string itself and, when the key is a 24-character hex string,
-// the ObjectID that it encodes. This matches both string-keyed and
-// ObjectID-keyed collections without the caller having to know which a
-// collection uses.
+// idValues turns the requested keys into the candidate _id values to match. A key
+// is always a candidate as a string. It is also a candidate as:
+//   - the ObjectID that it encodes, if it is 24-character hex.
+//   - an int64, if it is the canonical decimal text of one. The server compares
+//     numbers across int32, int64, and double, so one int64 covers them all.
+//   - a date, if it is the canonical RFC 3339 text that KeyOf gives that date.
+//
+// So one key can match documents of several _id types. The caller must handle
+// that case. See resolveIDs.
 func idValues(keys []string) bson.A {
 	out := make(bson.A, 0, len(keys))
 	for _, k := range keys {
 		out = append(out, k)
-		if oid, err := bson.ObjectIDFromHex(k); err == nil {
-			out = append(out, oid)
-		}
+		out = appendIfSet(out, objectIDCandidate(k))
+		out = appendIfSet(out, intCandidate(k))
+		out = appendIfSet(out, dateCandidate(k))
 	}
 	return out
+}
+
+// appendIfSet adds the candidate to out when there is one.
+func appendIfSet(out bson.A, candidate any) bson.A {
+	if candidate == nil {
+		return out
+	}
+	return append(out, candidate)
+}
+
+// objectIDCandidate returns the ObjectID that the key encodes, or nil.
+func objectIDCandidate(k string) any {
+	if oid, err := bson.ObjectIDFromHex(k); err == nil {
+		return oid
+	}
+	return nil
+}
+
+// intCandidate returns the int64 that the key spells in canonical decimal text,
+// or nil.
+func intCandidate(k string) any {
+	if n, err := strconv.ParseInt(k, 10, 64); err == nil && strconv.FormatInt(n, 10) == k {
+		return n
+	}
+	return nil
+}
+
+// dateCandidate returns the date whose KeyOf text is the key, or nil.
+func dateCandidate(k string) any {
+	t, err := time.Parse(time.RFC3339Nano, k)
+	d := bson.NewDateTimeFromTime(t)
+	if err == nil && KeyOf(d) == k {
+		return d
+	}
+	return nil
+}
+
+// errAmbiguousKey is the cause of an error for a key that matches more than one
+// document. The documents have _id values of different types that share one key
+// text, for example the string "5" and the integer 5.
+var errAmbiguousKey = errors.New("mongodb: ambiguous key")
+
+// ambiguousKeyError names the key, the number of documents, and the _id types.
+func ambiguousKeyError(key string, ids []any) error {
+	names := make([]string, len(ids))
+	for i, id := range ids {
+		names[i] = idTypeName(id)
+	}
+	slices.Sort(names)
+	return fmt.Errorf("%w %q: matches %d documents with _id types %s. Select one by type with select(._id == ...), or use iq exec",
+		errAmbiguousKey, key, len(ids), strings.Join(names, " and "))
+}
+
+// idTypeName names the BSON type of an _id for a message.
+func idTypeName(id any) string {
+	switch id.(type) {
+	case string:
+		return "string"
+	case int32:
+		return "int"
+	case int64:
+		return "long"
+	case float64:
+		return "double"
+	case bson.ObjectID:
+		return "objectId"
+	case bson.DateTime, time.Time:
+		return "date"
+	default:
+		return "other"
+	}
+}
+
+// groupByKey groups the _id values by the key that KeyOf gives each.
+func groupByKey(ids []any) map[string][]any {
+	out := make(map[string][]any, len(ids))
+	for _, id := range ids {
+		k := KeyOf(id)
+		out[k] = append(out[k], id)
+	}
+	return out
+}
+
+// documentsOf lists the _id values that the key k names. These are the ids that
+// KeyOf renders as k. If k is 24-character hex in upper or mixed case, idValues
+// matched it to an ObjectID, and KeyOf renders that ObjectID in lower case. So
+// the ObjectIDs under the lower case form of k count too. A string _id under
+// that lower case form is a different key and does not count.
+func documentsOf(byKey map[string][]any, k string) []any {
+	found := slices.Clone(byKey[k])
+	lower := strings.ToLower(k)
+	if lower == k {
+		return found
+	}
+	for _, id := range byKey[lower] {
+		if _, isOID := id.(bson.ObjectID); isOID {
+			found = append(found, id)
+		}
+	}
+	return found
+}
+
+// resolveIDs maps each key to the _id of the one existing document that has the
+// key. ids are the _id values of the documents that matched the candidates of
+// the keys. A key with no document is absent from the result. A key with more than
+// one document is an errAmbiguousKey error. The first such key in keys order is
+// named.
+func resolveIDs(keys []string, ids []any) (map[string]any, error) {
+	byKey := groupByKey(ids)
+	out := make(map[string]any, len(keys))
+	for _, k := range keys {
+		switch found := documentsOf(byKey, k); len(found) {
+		case 0:
+		case 1:
+			out[k] = found[0]
+		default:
+			return nil, ambiguousKeyError(k, found)
+		}
+	}
+	return out, nil
+}
+
+// floatKey renders a double _id as a key. A whole double inside the int64 range
+// becomes its decimal text, for example "1000000" and not "1e+06". That text is
+// the int64 candidate of idValues, and the server compares an int64 with a double
+// by value. So the key reads back. Any other double keeps its %v form.
+func floatKey(f float64) string {
+	if f == math.Trunc(f) && math.Abs(f) < 1<<63 {
+		return strconv.FormatInt(int64(f), 10)
+	}
+	return fmt.Sprintf("%v", f)
 }

@@ -1,6 +1,7 @@
 package mongo
 
 import (
+	"slices"
 	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -14,21 +15,24 @@ import (
 // dotted path. It pushes every node type: Eq, Cmp, Regex, Exists, Size,
 // ElemMatch, Ne, NotExists, NoneMatch, And, and Or. A nil predicate (nothing to
 // push) becomes an empty filter that matches every document, so the caller
-// falls back to a full scan.
+// falls back to a full scan. A string equality, a regex, and a range that
+// involves a string also match each BSON type that Normalize shows as a string
+// (see stringLike).
 func toFilter(n predicate.Node, mode numfmt.DecimalMode) bson.M {
 	switch t := n.(type) {
 	case nil:
 		return bson.M{}
 	case predicate.Eq:
-		return widenDecimal(t, t.Path, bson.M{strings.Join(t.Path, "."): t.Value}, mode)
+		_, isString := t.Value.(string)
+		return widen(t, leafTest{path: t.Path, leaf: bson.M{strings.Join(t.Path, "."): t.Value}, text: isString}, mode)
 	case predicate.Cmp:
-		return widenDecimal(t, t.Path, cmpFilter(t), mode)
+		return widen(t, leafTest{path: t.Path, leaf: cmpFilter(t)}, mode)
 	case predicate.Regex:
 		re := bson.M{"$regex": t.Pattern}
 		if opts := mongoOptions(t.Flags); opts != "" {
 			re["$options"] = opts
 		}
-		return widenDecimal(t, t.Path, bson.M{strings.Join(t.Path, "."): re}, mode)
+		return widen(t, leafTest{path: t.Path, leaf: bson.M{strings.Join(t.Path, "."): re}, text: true}, mode)
 	case predicate.Exists:
 		return bson.M{strings.Join(t.Path, "."): bson.M{"$exists": true}}
 	case predicate.Size:
@@ -72,22 +76,49 @@ func toFilter(n predicate.Node, mode numfmt.DecimalMode) bson.M {
 	}
 }
 
-// widenDecimal returns leaf, or leaf widened to also match a Decimal128 on the
-// path, if the decimal mode makes the server and jq disagree on a Decimal128. In
-// auto and string mode, jq compares the decoded string, and the server compares a
-// number. In number mode, jq compares a float64, and the server does not equate a
-// Decimal128 with the closest double. So the server could drop a document that jq
-// keeps. A double decodes to a float64 in every mode, so only the decimal type needs
-// the widening. The widened leaf is a superset, not an exact test. See
+// stringLike lists the BSON $type names that Normalize renders as a jq string,
+// besides the string type itself. A date, an ObjectID, a binary (a UUID too), and
+// a timestamp have a text form. The other types fall to the %v default of
+// Normalize. The server never equates one of these with a string, and it does not
+// apply $regex to most of them. So a predicate on a jq string must also return
+// them, and the client-side jq pass removes the extras. A Decimal128 is not in the
+// list. widen handles it by decimal mode.
+var stringLike = []string{
+	"date", "objectId", "binData", "timestamp", "regex", "javascript",
+	"javascriptWithScope", "symbol", "dbPointer", "minKey", "maxKey", "undefined",
+}
+
+// leafTest is the pushed test of one predicate node: the field path, the
+// server filter for it, and whether it tests a jq string.
+type leafTest struct {
+	path []string
+	leaf bson.M
+	text bool
+}
+
+// widen returns the leaf of lt, or leaf widened to also match the types that the server
+// and jq compare differently. If lt.text is true, the leaf tests a jq string, so the
+// widened leaf also matches every type in stringLike. If the decimal mode makes
+// the server and jq disagree on a Decimal128, the widened leaf also matches a
+// Decimal128 on the path. In auto and string mode, jq compares the decoded
+// string, and the server compares a number. In number mode, jq compares a
+// float64, and the server does not equate a Decimal128 with the closest double.
+// A double decodes to a float64 in every mode, so only the decimal type needs
+// that widening. A widened leaf is a superset, not an exact test. See
 // pushdown.HidesDecimal.
-func widenDecimal(n predicate.Node, path []string, leaf bson.M, mode numfmt.DecimalMode) bson.M {
-	if !pushdown.HidesDecimal(n, mode) {
-		return leaf
+func widen(n predicate.Node, lt leafTest, mode numfmt.DecimalMode) bson.M {
+	p := strings.Join(lt.path, ".")
+	clauses := bson.A{lt.leaf}
+	if lt.text {
+		clauses = append(clauses, bson.M{p: bson.M{"$type": asA(stringLike)}})
 	}
-	return bson.M{"$or": bson.A{
-		leaf,
-		bson.M{strings.Join(path, "."): bson.M{"$type": "decimal"}},
-	}}
+	if pushdown.HidesDecimal(n, mode) {
+		clauses = append(clauses, bson.M{p: bson.M{"$type": "decimal"}})
+	}
+	if len(clauses) == 1 {
+		return lt.leaf
+	}
+	return bson.M{"$or": clauses}
 }
 
 // mongoOptions translates the jq flags of a neutral Regex into the $options
@@ -110,8 +141,9 @@ func mongoOptions(flags string) string {
 
 // sameFieldEqs reports whether every branch of an or is an equality on the same
 // field. If so, it returns the dotted path of that field and the values, so the
-// or can collapse to a single $in. An equality that widenDecimal widens stops the
-// collapse.
+// or can collapse to a single $in. An equality that widen widens stops the
+// collapse. That is an equality on a string or on a value that hides a
+// Decimal128.
 func sameFieldEqs(or predicate.Or, mode numfmt.DecimalMode) (string, bson.A, bool) {
 	if len(or) < 2 {
 		return "", nil, false
@@ -119,9 +151,8 @@ func sameFieldEqs(or predicate.Or, mode numfmt.DecimalMode) (string, bson.A, boo
 	var path string
 	values := make(bson.A, 0, len(or))
 	for i, n := range or {
-		eq, ok := n.(predicate.Eq)
-		// A widened equality cannot join the $in, which has no room for the $type clause.
-		if !ok || pushdown.HidesDecimal(eq, mode) {
+		eq, ok := inEq(n, mode)
+		if !ok {
 			return "", nil, false
 		}
 		p := strings.Join(eq.Path, ".")
@@ -133,6 +164,19 @@ func sameFieldEqs(or predicate.Or, mode numfmt.DecimalMode) (string, bson.A, boo
 		values = append(values, eq.Value)
 	}
 	return path, values, true
+}
+
+// inEq returns the node as an equality that can join a $in. A widened equality
+// cannot, because the $in has no room for the $type clause.
+func inEq(n predicate.Node, mode numfmt.DecimalMode) (predicate.Eq, bool) {
+	eq, ok := n.(predicate.Eq)
+	if !ok {
+		return predicate.Eq{}, false
+	}
+	if _, isString := eq.Value.(string); isString || pushdown.HidesDecimal(eq, mode) {
+		return predicate.Eq{}, false
+	}
+	return eq, true
 }
 
 // exactFilter renders an equality condition exactly (not as the array-containment
@@ -195,7 +239,8 @@ var mongoOp = map[predicate.Op]string{
 // literal's. `field < value` also matches every lower type, plus a missing field
 // (jq reads it as null, the lowest value). The same-type bound uses the native
 // operator. The cross-type parts use $type, and they must be exhaustive, because a
-// missed match is a bug.
+// missed match is a bug. Every type list that holds "string", and the list of a
+// string literal, also holds stringLike, because jq reads those types as strings.
 func cmpFilter(c predicate.Cmp) bson.M {
 	path := strings.Join(c.Path, ".")
 	clauses := bson.A{bson.M{path: bson.M{mongoOp[c.Op]: c.Value}}}
@@ -205,9 +250,9 @@ func cmpFilter(c predicate.Cmp) bson.M {
 	// needed.
 	rank := valueRank(c.Value)
 	if c.Op == predicate.Gt || c.Op == predicate.Ge {
-		clauses = append(clauses, bson.M{path: bson.M{"$type": asA(jqTypes[rank+1:])}})
+		clauses = append(clauses, bson.M{path: bson.M{"$type": withStringLike(jqTypes[rank+1:], rank == 3)}})
 	} else {
-		clauses = append(clauses, bson.M{path: bson.M{"$type": asA(jqTypes[:rank])}})
+		clauses = append(clauses, bson.M{path: bson.M{"$type": withStringLike(jqTypes[:rank], rank == 3)}})
 		// A missing field is null in jq, so it is below any number or string.
 		clauses = append(clauses, bson.M{path: bson.M{"$exists": false}})
 	}
@@ -217,11 +262,12 @@ func cmpFilter(c predicate.Cmp) bson.M {
 // sizeFilter translates a jq `length == n` test. The jq length is polymorphic.
 // So $size (array element count) alone misses a string of n characters, an object
 // of n keys, or a number with absolute value n. The filter matches arrays of
-// exactly n via $size, plus every string, object, and number. Length 0 also
-// matches null and a missing field, which jq reads as length 0.
+// exactly n via $size, plus every string, object, and number, and every type in
+// stringLike. Length 0 also matches null and a missing field, which jq reads as
+// length 0.
 func sizeFilter(s predicate.Size) bson.M {
 	path := strings.Join(s.Path, ".")
-	types := bson.A{"string", "object", "number"}
+	types := asA(slices.Concat([]string{"string", "object", "number"}, stringLike))
 	clauses := bson.A{
 		bson.M{path: bson.M{"$size": s.N}},
 		bson.M{path: bson.M{"$type": types}},
@@ -243,6 +289,15 @@ func valueRank(v any) int {
 		return 3
 	}
 	return 2
+}
+
+// withStringLike returns the $type list types, with stringLike added if text is
+// true or the list holds "string".
+func withStringLike(types []string, text bool) bson.A {
+	if text || slices.Contains(types, "string") {
+		types = slices.Concat(types, stringLike)
+	}
+	return asA(types)
 }
 
 // asA widens a string slice to a bson.A for a $type list.

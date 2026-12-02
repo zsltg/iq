@@ -17,7 +17,7 @@ preserved). Iteration over the source is implicit, so you do not write `.[]`.
 | short :material-flag-outline: | long :material-flag-outline: | default | description |
 | --- | --- | --- | --- |
 | | `--insert <source>` | ✗ | write each item into this destination source (copy/restore/import) instead of rendering |
-| | `--typed` | ✗ | emit typed `{"key":…, "type":…, "value":…}` records, a re-importable dump (needed for Redis, a document store's plain output already restores) |
+| | `--typed` | ✗ | emit typed `{"key":…, "type":…, "value":…}` records, a re-importable dump (needed for Redis. For exact MongoDB types, use `--native`) |
 | | `--native` | ✗ | read each item in the native form of the source (DynamoDB JSON, MongoDB Extended JSON or HBase raw bytes). Needs a DynamoDB, MongoDB or HBase source. See [Native form](#native-form-native) |
 
 ```sh { title='Source → Source, key/id preserving' }

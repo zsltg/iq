@@ -911,6 +911,29 @@ the same rules everywhere:
 
 A missing `_id` reads as `null`.
 
+### Keys
+
+The key of a document is its `_id` as text. A key and an `_id` map in both directions, so a key that `iq` lists also reads, writes, and deletes the same document:
+
+| `_id` type | Key | Example |
+| --- | --- | --- |
+| string | the string | `plain` |
+| `ObjectID` | the hex string | `507f1f77bcf86cd799439012` |
+| integer (`int32` or `int64`) | the decimal text | `5` |
+| date | the RFC 3339 text, in UTC, the same text that a read shows for a date | `2026-12-01T10:00:00Z` |
+
+To find the document of a key, `iq` matches the key as a string. It also matches the key as an `ObjectID` if the key is 24 hex characters. It also matches the key as an integer if the key is the plain decimal text of an `int64` (so not `05` or `+5`). It also matches the key as a date if the key is the RFC 3339 text that `iq` gives that date. The server compares an integer with every numeric type, so one integer match also finds an `int32` or a `double`.
+
+Two documents can have the same key. For example, the string `"5"` and the integer `5` are two different `_id` values in MongoDB. If a key read, a `--insert`, or `iq data delete` finds two documents for one key, it stops with an error. A `Get` and a `Put` refuse the whole batch and change nothing. `iq data delete` resolves every key before it deletes any, so it is all-or-nothing for each call. A `--insert` writes in pages of 500 records, and an error does not undo the pages that it already wrote:
+
+```text
+mongodb: ambiguous key "5": matches 2 documents with _id types int and string. Select one by type with select(._id == ...), or use iq exec
+```
+
+A `.[]` filter streams both documents, so `.[] | select(._id == 5)` selects one by type. The single map that `--unbounded` builds has one entry for each key. If two documents have the same key, the map keeps only one of them. This is a limit of `--unbounded` on such a collection. Use `.[]` instead.
+
+A normalized write (`--insert` with the normalized form) onto an existing collection matches the key to the existing document, and the document keeps the type of its `_id`. So `iq --src books --insert books` overwrites each document and adds none. A key with no document gets an `ObjectID` `_id` if it is 24 hex characters, else a string `_id`. With `--no-overwrite`, a key that already has a document under any `_id` type counts as skipped. A native write (`--native`) keeps the exact typed `_id` of each record and does not match by key.
+
 ### Native form
 
 `--native` reads each document as canonical Extended JSON, the typed form of MongoDB, and not as
@@ -970,12 +993,12 @@ it and stream the whole collection, filtering entirely client-side. What it can 
 
 | `select(...)` clause | Pushed | MongoDB translation | Notes |
 | --- | :---: | --- | --- |
-| `.a == x` | ✓ | `{a: x}` | number, string, bool, or null literal. Under `--format.decimal=number`, a number literal adds an `$or` branch with `{a: {$type: "decimal"}}`, because MongoDB does not equate a Decimal128 with the closest double |
-| `.a == 1 or .a == 2` | ✓ | `{a: {$in: [1, 2]}}` | an `or` of equalities on one field. An equality that gets the Decimal128 branch does not join the `$in`, so under `--format.decimal=number` numbers stay an `$or` |
-| `.a > n`, `>=`, `<`, `<=` | ✓ | native op + `$type` guards (an `$or`) | number/string literal. The translation reproduces jq's cross-type order, so the match is never a subset. Under `--format.decimal=number`, a number literal adds the Decimal128 branch |
-| `.a \| test("re")` | ✓ | `{a: {$regex: "re", $options: "is"}}` | portable patterns only (below), and jq's `i` and `m` flags. jq's `m` (dot-matches-newline) maps to PCRE's `s` |
+| `.a == x` | ✓ | `{a: x}` | number, string, bool, or null literal. A string literal adds an `$or` branch with `{a: {$type: [...]}}` for the string-like types (below). Under `--format.decimal=number`, a number literal adds an `$or` branch with `{a: {$type: "decimal"}}`, because MongoDB does not equate a Decimal128 with the closest double |
+| `.a == 1 or .a == 2` | ✓ | `{a: {$in: [1, 2]}}` | an `or` of equalities on one field. An equality that gets an extra `$or` branch does not join the `$in`. So an `or` of strings stays an `$or`, and under `--format.decimal=number` numbers stay an `$or` |
+| `.a > n`, `>=`, `<`, `<=` | ✓ | native op + `$type` guards (an `$or`) | number/string literal. The translation reproduces jq's cross-type order, so the match is never a subset. Every `$type` list for the string rank, and the list of a string literal, also holds the string-like types. Under `--format.decimal=number`, a number literal adds the Decimal128 branch |
+| `.a \| test("re")` | ✓ | `{a: {$regex: "re", $options: "is"}}` | portable patterns only (below), and jq's `i` and `m` flags. jq's `m` (dot-matches-newline) maps to PCRE's `s`. The filter adds the string-like types as an `$or` branch |
 | `has("a")`, `.a \| has("k")` | ✓ | `{a: {$exists: true}}` | exact, key presence, like jq's `has()` |
-| `.a \| length == n` | ✓ | `{$size: n}` + `$type` guards (an `$or`) | jq `length` is polymorphic (array/string/object/number), so guards keep it a superset |
+| `.a \| length == n` | ✓ | `{$size: n}` + `$type` guards (an `$or`) | jq `length` is polymorphic (array/string/object/number), so guards keep it a superset. The guards include the string-like types |
 | `.a \| any(cond)` | ✓ | `{a: {$elemMatch: cond}}` (an `$or` with an object guard) | an array element satisfying a pushable element predicate. `cond` can combine the rows above |
 | `.a != x` | ✓ | `{$or: [{a: {$ne: x}}, {a: {$type: "array"}}]}` | exact negation of equality (the guard keeps arrays, which jq never equates to a scalar) |
 | `has("a") \| not` | ✓ | `{a: {$exists: false}}` | exact negation of existence |
@@ -985,6 +1008,8 @@ it and stream the whole collection, filtering entirely client-side. What it can 
 | `.a > true`, `.a < null` | — | — | a range against bool/null has no clean superset |
 | non-portable regex | — | — | engine-specific construct (below) |
 | anything else | — | — | runs client-side, as under `--no-compile` |
+
+**String-like types.** `iq` shows a date, an `ObjectID`, binary data (a UUID too), and a timestamp as strings. It shows a regular expression, JavaScript code, a symbol, a `DBPointer`, `MinKey`, `MaxKey`, and `undefined` as strings too. MongoDB does not equate any of these with a string, and it applies `$regex` to few of them. So a pushed string equality, regex, range, or length also returns each document that has one of these types at the path. The jq filter that re-runs on the client then drops the ones that do not match. A `Decimal128` follows the decimal rules above.
 
 **Portable regex.** iq's jq is [gojq](https://github.com/itchyny/gojq), which compiles a `test()`
 pattern with Go's RE2. MongoDB uses PCRE. A pattern is pushed only when every construct it uses

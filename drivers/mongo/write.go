@@ -25,7 +25,10 @@ const duplicateKeyCode = 11000
 // normalized JSON or in canonical Extended JSON (query.FormMongoEJSON), which
 // keeps every BSON type exactly. A record in any other form is refused. Upsert
 // replaces an existing document and inserts a new one. InsertOnly inserts new
-// documents and skips (counts) those whose _id already exists. Every value is
+// documents and skips (counts) those whose _id already exists. A normalized
+// record matches the existing document by key, whatever the type of its _id (see
+// resolveKeys), so a write onto the same collection never makes a second document
+// for a key. Every value is
 // marshalled through bson and is never built as a string. A value that is not a
 // JSON object is a returned error. So a scalar is never silently wrapped and a
 // copy round-trips exactly.
@@ -48,11 +51,16 @@ func (s *Store) Put(ctx context.Context, batch []query.Record, mode query.WriteM
 
 // upsert replaces each record's document by _id, creating it when absent. The bulk
 // result's matched count is the number overwritten, the upserted count the number
-// newly inserted.
+// newly inserted. A normalized record keeps the _id type of the document that
+// it replaces.
 func upsert(ctx context.Context, coll *mongo.Collection, batch []query.Record) (query.WriteStat, error) {
+	existing, err := resolveKeys(ctx, coll, normalizedKeys(batch))
+	if err != nil {
+		return query.WriteStat{}, err
+	}
 	models := make([]mongo.WriteModel, len(batch))
 	for i, r := range batch {
-		doc, id, err := recordDocument(r)
+		doc, id, err := recordDocument(r, existing)
 		if err != nil {
 			return query.WriteStat{}, err
 		}
@@ -78,58 +86,144 @@ func upsert(ctx context.Context, coll *mongo.Collection, batch []query.Record) (
 }
 
 // insertOnly inserts new documents and counts duplicate-key collisions as skips.
-// The unordered insert continues past a collision. Any non-duplicate write error
-// fails the batch.
+// A normalized record whose key already has a document, of any _id type, is a
+// skip too. The unordered insert continues past a collision. Any non-duplicate
+// write error fails the batch.
 func insertOnly(ctx context.Context, coll *mongo.Collection, batch []query.Record) (query.WriteStat, error) {
-	docs := make([]any, len(batch))
-	for i, r := range batch {
-		doc, _, err := recordDocument(r)
-		if err != nil {
-			return query.WriteStat{}, err
-		}
-		docs[i] = doc
+	existing, err := resolveKeys(ctx, coll, normalizedKeys(batch))
+	if err != nil {
+		return query.WriteStat{}, err
+	}
+	docs, skipped, err := insertDocs(batch, existing)
+	if err != nil {
+		return query.WriteStat{}, err
+	}
+	if len(docs) == 0 {
+		return query.WriteStat{Skipped: skipped}, nil
 	}
 	res, err := coll.InsertMany(ctx, docs, options.InsertMany().SetOrdered(false))
 	if err == nil {
-		return query.WriteStat{Written: len(res.InsertedIDs)}, nil
+		return query.WriteStat{Written: len(res.InsertedIDs), Skipped: skipped}, nil
 	}
+	collisions, err := countCollisions(err)
+	if err != nil {
+		return query.WriteStat{}, err
+	}
+	return query.WriteStat{Written: len(docs) - collisions, Skipped: skipped + collisions}, nil
+}
+
+// insertDocs builds the document of each record to insert. It also counts the
+// records that it skips because their key already has a document.
+func insertDocs(batch []query.Record, existing map[string]any) ([]any, int, error) {
+	docs := make([]any, 0, len(batch))
+	skipped := 0
+	for _, r := range batch {
+		// Build the document first, so a bad value is an error even when the key exists.
+		doc, _, err := recordDocument(r, existing)
+		if err != nil {
+			return nil, 0, err
+		}
+		if _, found := existing[r.Key]; found && usesKey(r) {
+			skipped++
+			continue
+		}
+		docs = append(docs, doc)
+	}
+	return docs, skipped, nil
+}
+
+// countCollisions returns the number of duplicate-key write errors in the error
+// of an unordered insert. Any other error is returned as a wrapped failure.
+func countCollisions(err error) (int, error) {
 	var bwe mongo.BulkWriteException
 	if !errors.As(err, &bwe) {
-		return query.WriteStat{}, fmt.Errorf("mongodb insert: %w", selectionCause(err))
+		return 0, fmt.Errorf("mongodb insert: %w", selectionCause(err))
 	}
-	skipped := 0
+	collisions := 0
 	for _, we := range bwe.WriteErrors {
 		if we.Code != duplicateKeyCode {
-			return query.WriteStat{}, fmt.Errorf("mongodb insert: %w", err)
+			return 0, fmt.Errorf("mongodb insert: %w", err)
 		}
-		skipped++
+		collisions++
 	}
-	return query.WriteStat{Written: len(batch) - skipped, Skipped: skipped}, nil
+	return collisions, nil
+}
+
+// usesKey reports whether the key of the record sets the _id of its document.
+// That is true for a normalized record with a key. A native record keeps the
+// typed _id of its value.
+func usesKey(r query.Record) bool {
+	return r.Form != query.FormMongoEJSON && r.Key != ""
+}
+
+// normalizedKeys lists the keys of the records that usesKey accepts.
+func normalizedKeys(batch []query.Record) []string {
+	keys := make([]string, 0, len(batch))
+	for _, r := range batch {
+		if usesKey(r) {
+			keys = append(keys, r.Key)
+		}
+	}
+	return keys
+}
+
+// resolveKeys finds the existing _id of each key in one query. It matches the
+// candidate _id values of idValues, so a key can name a document with a string,
+// ObjectID, integer, or date _id. A key with no document is absent from the
+// result. A key with two or more documents is an errAmbiguousKey error, and the
+// caller writes nothing. The query uses ctx and projects only the _id.
+func resolveKeys(ctx context.Context, coll *mongo.Collection, keys []string) (map[string]any, error) {
+	if len(keys) == 0 {
+		return map[string]any{}, nil
+	}
+	opts := options.Find().SetProjection(bson.M{"_id": 1})
+	cur, err := coll.Find(ctx, bson.M{"_id": bson.M{"$in": idValues(keys)}}, opts)
+	if err != nil {
+		return nil, fmt.Errorf("mongodb find: %w", selectionCause(err))
+	}
+	var docs []struct {
+		ID any `bson:"_id"`
+	}
+	if err := cur.All(ctx, &docs); err != nil {
+		return nil, fmt.Errorf("mongodb cursor: %w", selectionCause(err))
+	}
+	ids := make([]any, len(docs))
+	for i, d := range docs {
+		ids[i] = d.ID
+	}
+	return resolveIDs(keys, ids)
 }
 
 // recordDocument builds the BSON document of one record, and returns the _id that
 // the document holds. The form of the record picks the reading of its value:
 // normalized JSON, or Extended JSON. CheckForms has already refused any other
 // form. An upsert matches on the returned _id, so a typed _id in a native record
-// replaces the document that has the same typed _id and not a string one.
-func recordDocument(r query.Record) (doc any, id any, err error) {
+// replaces the document that has the same typed _id and not a string one. A
+// normalized record with a key takes the _id of existing[key], the document that
+// already has the key, if there is one. Else it takes idValue(key).
+func recordDocument(r query.Record, existing map[string]any) (doc any, id any, err error) {
 	if r.Form == query.FormMongoEJSON {
 		return nativeDocument(r)
 	}
-	m, err := documentFor(r)
+	if r.Key != "" {
+		id = idValue(r.Key)
+		if e, found := existing[r.Key]; found {
+			id = e
+		}
+	}
+	m, err := documentFor(r, id)
 	if err != nil {
 		return nil, nil, err
 	}
 	return m, m["_id"], nil
 }
 
-// documentFor builds the BSON document to write for a record, with _id set from
-// the key. So the record key, not the value, supplies the identity. A 24-hex
-// key restores an ObjectID _id. A keyless record (foreign JSON with no key
-// field) lets MongoDB mint the _id. The value must be a JSON object. A scalar
-// is rejected and not wrapped as {value: ...}, so a successful Put round-trips
-// exactly.
-func documentFor(r query.Record) (bson.M, error) {
+// documentFor builds the BSON document to write for a record, with _id set to id.
+// So the record key, not the value, supplies the identity. A keyless record
+// (foreign JSON with no key field) has a nil id and lets MongoDB mint the _id. The
+// value must be a JSON object. A scalar is rejected and not wrapped as
+// {value: ...}, so a successful Put round-trips exactly.
+func documentFor(r query.Record, id any) (bson.M, error) {
 	obj, ok := r.Value.(map[string]any)
 	if !ok {
 		return nil, query.NonObjectValueError("mongodb", r.Key)
@@ -141,8 +235,8 @@ func documentFor(r query.Record) (bson.M, error) {
 	if err != nil {
 		return nil, err
 	}
-	if r.Key != "" {
-		doc["_id"] = idValue(r.Key)
+	if id != nil {
+		doc["_id"] = id
 	}
 	return doc, nil
 }
@@ -260,10 +354,11 @@ func shortDigits(digits string) string {
 	return digits[:10] + "..."
 }
 
-// idValue turns a string key into the _id to match or insert. It returns the
-// ObjectID that the key encodes when the key is 24-character hex (restoring the
-// identity of an ObjectID-keyed collection). Otherwise it returns the string
-// itself. It is the write-side inverse of keyOf.
+// idValue turns a string key into the _id to insert when no document has the key
+// yet. It returns the ObjectID that the key encodes when the key is 24-character
+// hex (restoring the identity of an ObjectID-keyed collection). Otherwise it
+// returns the string itself. Compare resolveKeys, which finds the _id of an
+// existing document.
 func idValue(key string) any {
 	if oid, err := bson.ObjectIDFromHex(key); err == nil {
 		return oid
@@ -296,31 +391,86 @@ func (s *Store) Drop(ctx context.Context) error {
 	return nil
 }
 
-// Delete removes the named keys with deleteMany({_id: {$in: ids}}), chunked to
-// pageSize so a large list is bounded per round-trip. Each key is mapped through
-// idValue (24-hex restores an ObjectID). DeletedCount is exact, so Deleted is the
-// removed count and Missing is the remainder. The caller dedupes the keys, so the
-// count maps one-to-one. The ids ride as a bound bson value and are never
-// concatenated.
+// Delete removes the named keys. Each chunk of pageSize keys first finds the
+// existing _id of each key with resolveKeys, so a key reaches a document with an
+// integer or date _id too. Every chunk is resolved before the first delete. So a
+// key with two documents is an errAmbiguousKey error, and the call deletes
+// nothing, even in a later chunk. Then deleteMany({_id: {$in: ids}}) removes the
+// found documents of each chunk. A key with no document counts as Missing. The
+// caller dedupes the keys, so the count maps one-to-one. The ids ride as a bound
+// bson value and are never concatenated.
 func (s *Store) Delete(ctx context.Context, keys []string) (query.DeleteStat, error) {
 	if s.collection == "" {
 		return query.DeleteStat{}, errNoCollection
 	}
 	coll := s.db.Collection(s.collection)
-	var stat query.DeleteStat
-	for chunk := range slices.Chunk(keys, s.pageSize) {
-		ids := make(bson.A, len(chunk))
-		for i, k := range chunk {
-			ids[i] = idValue(k)
-		}
-		res, err := coll.DeleteMany(ctx, bson.M{"_id": bson.M{"$in": ids}})
+	plans, err := planDeletes(ctx, coll, keys, s.pageSize)
+	if err != nil {
+		return query.DeleteStat{}, err
+	}
+	return runDeletes(ctx, coll, plans)
+}
+
+// planDeletes resolves every chunk of keys, so no delete starts before all
+// the chunks are known to be unambiguous.
+func planDeletes(ctx context.Context, coll *mongo.Collection, keys []string, size int) ([]deletePlan, error) {
+	var plans []deletePlan
+	for chunk := range slices.Chunk(keys, size) {
+		plan, err := planDelete(ctx, coll, chunk)
 		if err != nil {
-			return query.DeleteStat{}, fmt.Errorf("mongodb delete: %w", selectionCause(err))
+			return nil, err
 		}
-		stat.Deleted += int(res.DeletedCount)
-		stat.Missing += len(chunk) - int(res.DeletedCount)
+		plans = append(plans, plan)
+	}
+	return plans, nil
+}
+
+// runDeletes runs the plans in order and sums their counts.
+func runDeletes(ctx context.Context, coll *mongo.Collection, plans []deletePlan) (query.DeleteStat, error) {
+	var stat query.DeleteStat
+	for _, plan := range plans {
+		if err := plan.run(ctx, coll, &stat); err != nil {
+			return query.DeleteStat{}, err
+		}
 	}
 	return stat, nil
+}
+
+// deletePlan is the resolved delete of one chunk of keys: the _id of each found
+// document, and the number of keys in the chunk.
+type deletePlan struct {
+	ids  bson.A
+	keys int
+}
+
+// planDelete resolves the keys of one chunk to the _id values to delete.
+func planDelete(ctx context.Context, coll *mongo.Collection, chunk []string) (deletePlan, error) {
+	existing, err := resolveKeys(ctx, coll, chunk)
+	if err != nil {
+		return deletePlan{}, err
+	}
+	ids := make(bson.A, 0, len(existing))
+	for _, k := range chunk {
+		if id, found := existing[k]; found {
+			ids = append(ids, id)
+		}
+	}
+	return deletePlan{ids: ids, keys: len(chunk)}, nil
+}
+
+// run deletes the documents of the plan and adds the counts to stat. A plan with
+// no found document sends no command.
+func (p deletePlan) run(ctx context.Context, coll *mongo.Collection, stat *query.DeleteStat) error {
+	if len(p.ids) > 0 {
+		res, err := coll.DeleteMany(ctx, bson.M{"_id": bson.M{"$in": p.ids}})
+		if err != nil {
+			return fmt.Errorf("mongodb delete: %w", selectionCause(err))
+		}
+		stat.Deleted += int(res.DeletedCount)
+		stat.Missing -= int(res.DeletedCount)
+	}
+	stat.Missing += p.keys
+	return nil
 }
 
 // TypedScan streams the whole collection as typed records, reusing the

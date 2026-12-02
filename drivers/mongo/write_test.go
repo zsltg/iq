@@ -1,6 +1,7 @@
 package mongo
 
 import (
+	"errors"
 	"math"
 	"math/big"
 	"strings"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	"github.com/zsltg/iq/internal/numfmt"
 	"github.com/zsltg/iq/internal/query"
@@ -60,7 +62,7 @@ func TestDocumentFor(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := documentFor(tt.rec)
+			got, err := plainDocument(tt.rec)
 			if tt.wantErr {
 				require.ErrorContains(t, err, "is not a JSON object")
 				return
@@ -103,7 +105,7 @@ func TestDocumentForBigInt(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			n, ok := new(big.Int).SetString(tt.in, 10)
 			require.True(t, ok)
-			doc, err := documentFor(query.Record{Key: "k", Value: map[string]any{"a": map[string]any{"b": []any{n}}}})
+			doc, err := plainDocument(query.Record{Key: "k", Value: map[string]any{"a": map[string]any{"b": []any{n}}}})
 			if tt.err != "" {
 				require.ErrorContains(t, err, `mongodb: key "k": field "a.b[0]": integer `)
 				require.ErrorContains(t, err, tt.err)
@@ -132,7 +134,7 @@ func TestDocumentForBigIntNamesTheFirstBadFieldInSortedOrder(t *testing.T) {
 	over := new(big.Int).Exp(big.NewInt(10), big.NewInt(40), nil)
 	over.Add(over, big.NewInt(1))
 	// Two bad fields: the error names the first by sorted field name.
-	_, err := documentFor(query.Record{Key: "k", Value: map[string]any{"z": over, "b": over, "_id": over}})
+	_, err := plainDocument(query.Record{Key: "k", Value: map[string]any{"z": over, "b": over, "_id": over}})
 	require.EqualError(t, err, `mongodb: key "k": field "b": integer 1000000000... (41 digits) has more digits than a Decimal128 holds (34)`)
 }
 
@@ -164,4 +166,77 @@ func mustOID(t *testing.T, hex string) bson.ObjectID {
 	oid, err := bson.ObjectIDFromHex(hex)
 	require.NoError(t, err)
 	return oid
+}
+
+// plainDocument builds the document of a record as a write onto an empty
+// collection does, so its _id is idValue(key).
+func plainDocument(r query.Record) (bson.M, error) {
+	var id any
+	if r.Key != "" {
+		id = idValue(r.Key)
+	}
+	return documentFor(r, id)
+}
+
+func TestCountCollisions(t *testing.T) {
+	dup := mongo.WriteError{Code: duplicateKeyCode}
+	other := mongo.WriteError{Code: 121}
+	plain := errors.New("plain failure")
+	tests := []struct {
+		name    string
+		err     error
+		want    int
+		wantErr bool
+	}{
+		{"two duplicates", mongo.BulkWriteException{WriteErrors: []mongo.BulkWriteError{{WriteError: dup}, {WriteError: dup}}}, 2, false},
+		{"no write error", mongo.BulkWriteException{}, 0, false},
+		{"another write error fails the batch", mongo.BulkWriteException{WriteErrors: []mongo.BulkWriteError{{WriteError: dup}, {WriteError: other}}}, 0, true},
+		{"not a bulk write error", plain, 0, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := countCollisions(tt.err)
+
+			require.Equal(t, tt.want, got)
+			if !tt.wantErr {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, "mongodb insert: ")
+			require.ErrorContains(t, err, tt.err.Error())
+		})
+	}
+}
+
+func TestInsertDocsBadValue(t *testing.T) {
+	batch := []query.Record{
+		{Key: "a", Value: map[string]any{"x": 1}},
+		{Key: "b", Value: "scalar"},
+	}
+
+	docs, skipped, err := insertDocs(batch, map[string]any{"a": "a"})
+
+	require.Error(t, err)
+	require.Nil(t, docs)
+	require.Zero(t, skipped)
+}
+
+func TestCountCollisionsKeepsCause(t *testing.T) {
+	cause := errors.New("plain failure")
+
+	_, err := countCollisions(cause)
+
+	require.ErrorIs(t, err, cause)
+}
+
+func TestCountCollisionsKeepsBulkCause(t *testing.T) {
+	var failure mongo.BulkWriteError
+	failure.Code = 121
+	cause := mongo.BulkWriteException{WriteErrors: []mongo.BulkWriteError{failure}}
+
+	_, err := countCollisions(cause)
+
+	var bwe mongo.BulkWriteException
+	require.ErrorAs(t, err, &bwe)
+	require.Equal(t, 121, bwe.WriteErrors[0].Code)
 }
