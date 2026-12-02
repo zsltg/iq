@@ -908,9 +908,10 @@ func valueRank(value any) (int, bool) {
 	}
 }
 
-// maxExactInt is 2^53, the largest magnitude for which every integer is exactly
-// representable as a float64. Beyond it a float64 rounds, so a pred value or a
-// document integer past it cannot be compared exactly against the other side.
+// maxExactInt is 2^53. Below it a float64 holds every integer exactly. At 2^53
+// the bound is already unsafe: the literal 2^53+1 rounds to 2^53, so a pred value
+// or a document integer at or past it cannot be compared exactly against the
+// other side.
 const maxExactInt = 1 << 53
 
 // numOrd compares a raw JSON number literal to a jq numeric pred value pv. It returns
@@ -944,10 +945,10 @@ func numOrd(raw []byte, pv float64) (int, bool) {
 		// Integral pred value. Compare as integers only when both sides are exactly
 		// representable as float64, so int and float comparison cannot disagree and
 		// pv equals gojq's literal exactly.
-		if pv < -maxExactInt || pv > maxExactInt {
+		if pv <= -maxExactInt || pv >= maxExactInt {
 			return 0, false
 		}
-		if iv < -maxExactInt || iv > maxExactInt {
+		if iv <= -maxExactInt || iv >= maxExactInt {
 			return 0, false
 		}
 		return cmp.Compare(iv, int64(pv)), true
