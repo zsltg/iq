@@ -67,7 +67,7 @@ func (c *builder) next() int {
 // must compile every branch, or it is dropped whole, because dropping one branch
 // loses items. Ranges, regex, size, element matches, and the other negations (Ne,
 // NoneMatch) are never pushed. A decimal mode that decodes a fractional N to a
-// string widens an equality with a number text. See widenNumber.
+// string widens an equality with a number text. See numberBranch.
 func compile(pred predicate.Node, mode numfmt.DecimalMode) (frag, bool) {
 	return build(&builder{mode: mode}, pred)
 }
@@ -110,11 +110,12 @@ func leafEq(c *builder, eq predicate.Eq) (frag, bool) {
 		names:   map[string]string{np: eq.Path[0]},
 		values:  map[string]types.AttributeValue{vp: av},
 	}
+	attr := eq.Path[0]
 	if pushdown.HidesDecimalNumber(eq, c.mode) {
-		f = widenNumber(c, f, np, eq.Path[0])
+		f = widen(c, f, numberBranch(np, attr))
 	}
 	if raw, ok := hiddenBinary(eq.Value); ok {
-		f = widenBinary(c, f, np, eq.Path[0], raw)
+		f = widen(c, f, binaryBranch(np, attr, raw))
 	}
 	return f, true
 }
@@ -138,37 +139,50 @@ func hiddenBinary(v any) ([]byte, bool) {
 	return raw, true
 }
 
-// widenBinary widens the equality f so that it also matches the B attribute with the
-// bytes raw. The B attribute shows as a base64 string, but the server compares a B
-// value only with a B value. The extra branch is exact, so the filter stays a
-// superset of the jq matches. np is the name placeholder of the attribute.
-func widenBinary(c *builder, f frag, np, attr string, raw []byte) frag {
-	bp := fmt.Sprintf(":v%d", c.next())
-	values := map[string]types.AttributeValue{bp: &types.AttributeValueMemberB{Value: raw}}
+// orBranch is one extra branch of a widened equality. value is bound to a fresh
+// value placeholder. expr builds the branch text from that placeholder. display is
+// the branch text that the plan shows.
+type orBranch struct {
+	value   types.AttributeValue
+	expr    func(vp string) string
+	display string
+}
+
+// widen joins the equality f and the branch b with OR. Each branch only adds
+// items, so the filter stays a superset of the jq matches. The client-side filter
+// drops the extra items.
+func widen(c *builder, f frag, b orBranch) frag {
+	vp := fmt.Sprintf(":v%d", c.next())
+	values := map[string]types.AttributeValue{vp: b.value}
 	maps.Copy(values, f.values)
 	return frag{
-		expr:    "(" + f.expr + " OR " + np + " = " + bp + ")",
-		display: "(" + f.display + " OR " + attr + " = ?binary)",
+		expr:    "(" + f.expr + " OR " + b.expr(vp) + ")",
+		display: "(" + f.display + " OR " + b.display + ")",
 		names:   f.names,
 		values:  values,
 	}
 }
 
-// widenNumber widens the equality f so that it also matches every N attribute. A
-// fractional N decodes to a jq string in auto and string mode. The server compares
-// the stored N as a number, so it can drop an item that jq keeps. The widened
-// filter is a superset, not an exact test. It also returns an integer N, and the
-// client-side filter drops that item. The type name goes in through a value
-// placeholder, like every other value. np is the name placeholder of the attribute.
-func widenNumber(c *builder, f frag, np, attr string) frag {
-	vp := fmt.Sprintf(":v%d", c.next())
-	values := map[string]types.AttributeValue{vp: &types.AttributeValueMemberS{Value: "N"}}
-	maps.Copy(values, f.values)
-	return frag{
-		expr:    "(" + f.expr + " OR attribute_type(" + np + ", " + vp + "))",
-		display: "(" + f.display + " OR attribute_type(" + attr + ", N))",
-		names:   f.names,
-		values:  values,
+// numberBranch matches every N attribute. A fractional N decodes to a jq string in
+// auto and string mode. The server compares the stored N as a number, so it can
+// drop an item that jq keeps. The type name goes in through a value placeholder,
+// like every other value. np is the name placeholder of the attribute attr.
+func numberBranch(np, attr string) orBranch {
+	return orBranch{
+		value:   &types.AttributeValueMemberS{Value: "N"},
+		expr:    func(vp string) string { return "attribute_type(" + np + ", " + vp + ")" },
+		display: "attribute_type(" + attr + ", N)",
+	}
+}
+
+// binaryBranch matches the B attribute with the bytes raw. The B attribute shows
+// as a base64 string, but the server compares a B value only with a B value. np is
+// the name placeholder of the attribute attr.
+func binaryBranch(np, attr string, raw []byte) orBranch {
+	return orBranch{
+		value:   &types.AttributeValueMemberB{Value: raw},
+		expr:    func(vp string) string { return np + " = " + vp },
+		display: attr + " = ?binary",
 	}
 }
 

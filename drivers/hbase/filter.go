@@ -107,7 +107,10 @@ func autoBinaryAlternative(t colType, v any) ([]byte, bool) {
 		return nil, false
 	}
 	raw, err := base64.StdEncoding.DecodeString(s)
-	if err != nil || base64.StdEncoding.EncodeToString(raw) != s || utf8.Valid(raw) {
+	if err != nil || base64.StdEncoding.EncodeToString(raw) != s {
+		return nil, false
+	}
+	if utf8.Valid(raw) {
 		return nil, false
 	}
 	return raw, true
