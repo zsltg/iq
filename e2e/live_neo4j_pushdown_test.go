@@ -27,10 +27,16 @@ func TestLiveNeo4jPushdownKeepsResults(t *testing.T) {
 	driver, err := neo4j.NewDriver(u.Scheme+"://"+u.Host, neo4j.BasicAuth(u.User.Username(), pass, ""))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = driver.Close(context.Background()) })
+	// Seed the database that the iq source reads: ?database= or the iq default.
+	// The driver default is the home database of the user, which can differ.
+	database := u.Query().Get("database")
+	if database == "" {
+		database = "neo4j"
+	}
 	runCypher := func(cypher string, params map[string]any) {
 		cctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		_, err := neo4j.ExecuteQuery(cctx, driver, cypher, params, neo4j.EagerResultTransformer)
+		_, err := neo4j.ExecuteQuery(cctx, driver, cypher, params, neo4j.EagerResultTransformer, neo4j.ExecuteQueryWithDatabase(database))
 		require.NoError(t, err)
 	}
 	t.Cleanup(func() { runCypher("MATCH (n:"+label+") DETACH DELETE n", nil) })
