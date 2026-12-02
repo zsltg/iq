@@ -111,6 +111,14 @@ MongoDB does not equate the Decimal128 `9.99` with the double `9.99`. So the
 MongoDB driver also adds the `$type: "decimal"` branch to an equality with a
 number and to each comparison with a number (`>`, `>=`, `<`, `<=`).
 
+Some drivers show a native value as a string. A binary value becomes base64,
+and a date or a duration becomes its text. The server does not equate such a
+value with a string, so each driver widens a pushed string equality. The DynamoDB
+driver adds a match on the binary value that the base64 text decodes to. The
+HBase driver does the same for an undeclared column, and pushes no string
+equality on a declared number or bool column. The Neo4j driver adds every
+property that is not a string. The client-side filter drops the extra rows.
+
 !!! tip "Check the strategy of a query"
 
     Before you execute a query, use `--explain` to see which strategy `iq`

@@ -717,3 +717,72 @@ func TestIntegrationWriteRefusesUnstorableProperties(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, int64(0), c)
 }
+
+// TestIntegrationStringEqualityKeepsShownStrings checks that a pushed string
+// equality returns a node whose value iq shows as that string. Neo4j compares a
+// date, a datetime, a duration, a byte array, and a NaN float with a string as not
+// equal. The pushed WHERE must still return those nodes, so the client jq pass can
+// keep them.
+func TestIntegrationStringEqualityKeepsShownStrings(t *testing.T) {
+	ctx := integrationOrSkip(t)
+	admin := openStore(t, ctx, "", "")
+	exec(t, ctx, admin, "CREATE CONSTRAINT itShown_id IF NOT EXISTS FOR (b:ItShown) REQUIRE b.id IS UNIQUE")
+	exec(t, ctx, admin, "MATCH (b:ItShown) DETACH DELETE b")
+	t.Cleanup(func() {
+		cctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		_, _ = admin.Query(cctx, []string{"MATCH (b:ItShown) DETACH DELETE b"})
+	})
+	exec(t, ctx, admin, `CREATE (:ItShown {id:'date', v:date('2026-12-01')}),
+		(:ItShown {id:'date_s', v:'2026-12-01'}),
+		(:ItShown {id:'datetime', v:datetime('2026-12-01T10:00:00Z')}),
+		(:ItShown {id:'datetime_s', v:'2026-12-01T10:00:00Z'}),
+		(:ItShown {id:'duration', v:duration('P1D')}),
+		(:ItShown {id:'duration_s', v:'P1D'}),
+		(:ItShown {id:'nan', v:0.0/0.0}),
+		(:ItShown {id:'nan_s', v:'NaN'}),
+		(:ItShown {id:'other', v:'unrelated'}),
+		(:ItShown {id:'missing'})`)
+	// A Go []byte parameter is stored as a byte array.
+	sess := admin.session(ctx, neo4j.AccessModeWrite)
+	defer func() { _ = sess.Close(ctx) }()
+	res, err := admin.run(ctx, sess, "CREATE (:ItShown {id:'bytes', v:$b}), (:ItShown {id:'bytes_s', v:$s})",
+		map[string]any{"b": []byte("abc"), "s": "YWJj"})
+	require.NoError(t, err)
+	_, err = res.Consume(ctx)
+	require.NoError(t, err)
+
+	st := openStore(t, ctx, "ItShown", "id")
+	tests := []struct {
+		name string
+		text string
+		want []string
+	}{
+		{"date", "2026-12-01", []string{"date", "date_s"}},
+		{"datetime", "2026-12-01T10:00:00Z", []string{"datetime", "datetime_s"}},
+		{"duration", "P1D", []string{"duration", "duration_s"}},
+		{"byte array", "YWJj", []string{"bytes", "bytes_s"}},
+		{"NaN", "NaN", []string{"nan", "nan_s"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			seen := map[string]any{}
+			require.NoError(t, st.ScanFiltered(ctx, predicate.Eq{Path: []string{"v"}, Value: tt.text}, func(p map[string]any) error {
+				maps.Copy(seen, p)
+				return nil
+			}))
+			for _, id := range tt.want {
+				require.Contains(t, seen, id)
+			}
+			require.NotContains(t, seen, "other")
+			require.NotContains(t, seen, "missing")
+		})
+	}
+
+	t.Run("STARTS WITH on a byte array is null, not an error", func(t *testing.T) {
+		out, err := admin.Query(ctx, []string{"MATCH (n:ItShown {id:'bytes'}) RETURN (n.v STARTS WITH '') IS NULL AS isNull"})
+		require.NoError(t, err)
+		require.Len(t, out.([]any), 1)
+		require.Equal(t, map[string]any{"isNull": true}, out.([]any)[0])
+	})
+}

@@ -19,8 +19,38 @@ func TestTranslatePushdown(t *testing.T) {
 		{
 			name:       "equality",
 			node:       predicate.Eq{Path: []string{"name"}, Value: "Ada"},
-			wantWhere:  "n[$f0] = $f1",
+			wantWhere:  "(n[$f0] = $f1 OR ((n[$f0] STARTS WITH '') IS NULL AND n[$f0] IS NOT NULL))",
 			wantParams: map[string]any{"f0": "name", "f1": "Ada"},
+			wantNarrow: true,
+		},
+		{
+			name:       "number equality stays exact",
+			node:       predicate.Eq{Path: []string{"age"}, Value: 30.0},
+			wantWhere:  "n[$f0] = $f1",
+			wantParams: map[string]any{"f0": "age", "f1": 30.0},
+			wantNarrow: true,
+		},
+		{
+			name:       "bool equality stays exact",
+			node:       predicate.Eq{Path: []string{"ok"}, Value: true},
+			wantWhere:  "n[$f0] = $f1",
+			wantParams: map[string]any{"f0": "ok", "f1": true},
+			wantNarrow: true,
+		},
+		{
+			name: "or of string equalities",
+			node: predicate.Or{predicate.Eq{Path: []string{"a"}, Value: "x"}, predicate.Eq{Path: []string{"b"}, Value: "y"}},
+			wantWhere: "((n[$f0] = $f1 OR ((n[$f0] STARTS WITH '') IS NULL AND n[$f0] IS NOT NULL))" +
+				" OR (n[$f2] = $f3 OR ((n[$f2] STARTS WITH '') IS NULL AND n[$f2] IS NOT NULL)))",
+			wantParams: map[string]any{"f0": "a", "f1": "x", "f2": "b", "f3": "y"},
+			wantNarrow: true,
+		},
+		{
+			name: "and of a string and a number equality",
+			node: predicate.And{predicate.Eq{Path: []string{"a"}, Value: "x"}, predicate.Eq{Path: []string{"b"}, Value: 2.0}},
+			wantWhere: "((n[$f0] = $f1 OR ((n[$f0] STARTS WITH '') IS NULL AND n[$f0] IS NOT NULL))" +
+				" AND n[$f2] = $f3)",
+			wantParams: map[string]any{"f0": "a", "f1": "x", "f2": "b", "f3": 2.0},
 			wantNarrow: true,
 		},
 		{

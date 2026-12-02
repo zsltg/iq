@@ -56,9 +56,9 @@ func TestCompilePushable(t *testing.T) {
 		{
 			name:        "eq empty string binds the empty string",
 			pred:        predicate.Eq{Path: []string{"author"}, Value: ""},
-			wantDisplay: "author = ?",
+			wantDisplay: "(author = ? OR author = ?binary)",
 			wantNames:   1,
-			wantValues:  1,
+			wantValues:  2,
 			wantBound:   &types.AttributeValueMemberS{Value: ""},
 		},
 		{
@@ -298,5 +298,83 @@ func TestCompileNeverPushesRangeOrRegexOnDecimals(t *testing.T) {
 				require.False(t, ok)
 			})
 		}
+	}
+}
+
+// TestCompileWidensEqualityThatHidesBinary pins the filter for a string that a B
+// attribute can show as. A B attribute decodes to canonical standard base64. The
+// server compares a B value only with a B value, so the filter must add a B branch.
+func TestCompileWidensEqualityThatHidesBinary(t *testing.T) {
+	v := []string{"v"}
+	str := func(s string) types.AttributeValue { return &types.AttributeValueMemberS{Value: s} }
+	bin := func(b string) types.AttributeValue { return &types.AttributeValueMemberB{Value: []byte(b)} }
+	tests := []struct {
+		name        string
+		pred        predicate.Node
+		wantExpr    string
+		wantDisplay string
+		wantNames   map[string]string
+		wantValues  map[string]types.AttributeValue
+	}{
+		{
+			name: "canonical base64", pred: predicate.Eq{Path: v, Value: "YWJj"},
+			wantExpr:    "(#n1 = :v1 OR #n1 = :v2)",
+			wantDisplay: "(v = ? OR v = ?binary)",
+			wantNames:   map[string]string{"#n1": "v"},
+			wantValues:  map[string]types.AttributeValue{":v1": str("YWJj"), ":v2": bin("abc")},
+		},
+		{
+			name: "word that is canonical base64", pred: predicate.Eq{Path: v, Value: "abcd"},
+			wantExpr:    "(#n1 = :v1 OR #n1 = :v2)",
+			wantDisplay: "(v = ? OR v = ?binary)",
+			wantNames:   map[string]string{"#n1": "v"},
+			wantValues:  map[string]types.AttributeValue{":v1": str("abcd"), ":v2": &types.AttributeValueMemberB{Value: []byte{0x69, 0xb7, 0x1d}}},
+		},
+		{
+			name: "empty string", pred: predicate.Eq{Path: v, Value: ""},
+			wantExpr:    "(#n1 = :v1 OR #n1 = :v2)",
+			wantDisplay: "(v = ? OR v = ?binary)",
+			wantNames:   map[string]string{"#n1": "v"},
+			wantValues:  map[string]types.AttributeValue{":v1": str(""), ":v2": bin("")},
+		},
+		{
+			name: "padding is not canonical", pred: predicate.Eq{Path: v, Value: "YR=="},
+			wantExpr:    "#n1 = :v1",
+			wantDisplay: "v = ?",
+			wantNames:   map[string]string{"#n1": "v"},
+			wantValues:  map[string]types.AttributeValue{":v1": str("YR==")},
+		},
+		{
+			name: "missing padding", pred: predicate.Eq{Path: v, Value: "YWJ"},
+			wantExpr:    "#n1 = :v1",
+			wantDisplay: "v = ?",
+			wantNames:   map[string]string{"#n1": "v"},
+			wantValues:  map[string]types.AttributeValue{":v1": str("YWJ")},
+		},
+		{
+			name: "not base64", pred: predicate.Eq{Path: v, Value: "hello"},
+			wantExpr:    "#n1 = :v1",
+			wantDisplay: "v = ?",
+			wantNames:   map[string]string{"#n1": "v"},
+			wantValues:  map[string]types.AttributeValue{":v1": str("hello")},
+		},
+		{
+			name:        "inside an or",
+			pred:        predicate.Or{predicate.Eq{Path: v, Value: "YWJj"}, predicate.Eq{Path: []string{"name"}, Value: "hello"}},
+			wantExpr:    "((#n1 = :v1 OR #n1 = :v2) OR #n3 = :v3)",
+			wantDisplay: "((v = ? OR v = ?binary) OR name = ?)",
+			wantNames:   map[string]string{"#n1": "v", "#n3": "name"},
+			wantValues:  map[string]types.AttributeValue{":v1": str("YWJj"), ":v2": bin("abc"), ":v3": str("hello")},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f, ok := compile(tt.pred, numfmt.DecimalNumber)
+			require.True(t, ok)
+			require.Equal(t, tt.wantExpr, f.expr)
+			require.Equal(t, tt.wantDisplay, f.display)
+			require.Equal(t, tt.wantNames, f.names)
+			require.Equal(t, tt.wantValues, f.values)
+		})
 	}
 }

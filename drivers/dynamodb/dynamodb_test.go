@@ -258,3 +258,42 @@ func TestCompileKeepsNumbersBeyondFloat64Precision(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []any{"n993"}, got)
 }
+
+// TestScanFilteredFindsBinaryShownAsString seeds a B attribute and an S attribute
+// that both show as the same string. The pushed filter must return both.
+func TestScanFilteredFindsBinaryShownAsString(t *testing.T) {
+	ks, attrs := hashKey("id", types.ScalarAttributeTypeN)
+	item := func(id int, v types.AttributeValue) map[string]types.AttributeValue {
+		return map[string]types.AttributeValue{
+			"id": &types.AttributeValueMemberN{Value: strconv.Itoa(id)},
+			"v":  v,
+		}
+	}
+	st := seedTable(t, "binary_shown", ks, attrs,
+		item(1, &types.AttributeValueMemberB{Value: []byte("abc")}),
+		item(2, &types.AttributeValueMemberS{Value: "YWJj"}),
+		item(3, &types.AttributeValueMemberS{Value: "other"}),
+		item(4, &types.AttributeValueMemberB{Value: []byte{}}),
+	)
+	tests := []struct {
+		name  string
+		value string
+		want  []string
+	}{
+		{"binary and string", "YWJj", []string{"1", "2"}},
+		{"empty binary", "", []string{"4"}},
+		{"plain string", "other", []string{"3"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pred := predicate.Eq{Path: []string{"v"}, Value: tt.value}
+			got := map[string]any{}
+			err := st.ScanFiltered(context.Background(), pred, func(batch map[string]any) error {
+				maps.Copy(got, batch)
+				return nil
+			})
+			require.NoError(t, err)
+			require.ElementsMatch(t, tt.want, keysOf(got))
+		})
+	}
+}

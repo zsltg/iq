@@ -595,7 +595,7 @@ func TestExplainDelete(t *testing.T) {
 func TestExplainPlanPushesPredicate(t *testing.T) {
 	plan := ExplainPlan(selector.KeySet{Scan: true, Streamable: true}, predicate.Eq{Path: []string{"name"}, Value: "Ada"}, false, numfmt.DecimalAuto)
 	require.NotNil(t, plan.Filter)
-	require.Equal(t, "n[$f0] = $f1", plan.Filter["where"])
+	require.Equal(t, "(n[$f0] = $f1 OR ((n[$f0] STARTS WITH '') IS NULL AND n[$f0] IS NOT NULL))", plan.Filter["where"])
 	require.Contains(t, plan.Ops[0], "server-side pre-filter")
 }
 

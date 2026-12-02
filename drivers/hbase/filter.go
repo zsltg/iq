@@ -2,7 +2,9 @@ package hbase
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
+	"unicode/utf8"
 
 	"github.com/tsuna/gohbase/filter"
 	"github.com/tsuna/gohbase/hrpc"
@@ -68,10 +70,54 @@ func eqToFilter(types typeMap, eq predicate.Eq) (filter.Filter, bool) {
 		return nil, false
 	}
 	family, qualifier := eq.Path[0], eq.Path[1]
-	b, err := encodeCell(colTypeFor(types, family, qualifier), eq.Value)
+	ct := colTypeFor(types, family, qualifier)
+	if isNumeric(ct) {
+		if _, isString := eq.Value.(string); isString {
+			// A cell of the wrong width shows as a string, and NaN and Infinity
+			// show as strings. The comparator would encode the text as a number
+			// and miss those cells, so a string literal is not pushed.
+			return nil, false
+		}
+	}
+	b, err := encodeCell(ct, eq.Value)
 	if err != nil {
 		return nil, false
 	}
+	column := func(value []byte) filter.Filter { return columnEquals(family, qualifier, value) }
+	if alt, ok := autoBinaryAlternative(ct, eq.Value); ok {
+		return filter.NewList(filter.MustPassOne, column(b), column(alt)), true
+	}
+	return column(b), true
+}
+
+// isNumeric reports whether t is a declared int, long, or double column. A bool
+// column needs no check, because encodeCell already refuses a string for it.
+func isNumeric(t colType) bool {
+	return t == ctInt || t == ctLong || t == ctDouble
+}
+
+// autoBinaryAlternative handles a string literal on an undeclared column. The read
+// path shows bytes that are not valid UTF-8 as standard base64. So the literal
+// "/w==" also matches the raw byte 0xff. It returns those raw bytes when the
+// literal is canonical base64 of bytes that are not valid UTF-8. Bytes that are
+// valid UTF-8 show as themselves, so they need no second match.
+func autoBinaryAlternative(t colType, v any) ([]byte, bool) {
+	s, ok := v.(string)
+	if t != ctAuto || !ok {
+		return nil, false
+	}
+	raw, err := base64.StdEncoding.DecodeString(s)
+	if err != nil || base64.StdEncoding.EncodeToString(raw) != s {
+		return nil, false
+	}
+	if utf8.Valid(raw) {
+		return nil, false
+	}
+	return raw, true
+}
+
+// columnEquals builds the SingleColumnValueFilter for one column and value.
+func columnEquals(family, qualifier string, b []byte) filter.Filter {
 	comparator := filter.NewBinaryComparator(filter.NewByteArrayComparable(b))
 	// Named rather than passed as bare trailing literals: the two booleans are
 	// meaningless at the call site otherwise. An inline-comment form here is
@@ -83,7 +129,7 @@ func eqToFilter(types typeMap, eq predicate.Eq) (filter.Filter, bool) {
 	return filter.NewSingleColumnValueFilter(
 		[]byte(family), []byte(qualifier), filter.Equal, comparator,
 		filterIfMissing, latestVersionOnly,
-	), true
+	)
 }
 
 // andToFilter conjoins the pushable conjuncts of an And into a MustPassAll list,
