@@ -94,19 +94,9 @@ func insertOnly(ctx context.Context, coll *mongo.Collection, batch []query.Recor
 	if err != nil {
 		return query.WriteStat{}, err
 	}
-	docs := make([]any, 0, len(batch))
-	skipped := 0
-	for _, r := range batch {
-		// Build the document first, so a bad value is an error even when the key exists.
-		doc, _, err := recordDocument(r, existing)
-		if err != nil {
-			return query.WriteStat{}, err
-		}
-		if _, found := existing[r.Key]; found && usesKey(r) {
-			skipped++
-			continue
-		}
-		docs = append(docs, doc)
+	docs, skipped, err := insertDocs(batch, existing)
+	if err != nil {
+		return query.WriteStat{}, err
 	}
 	if len(docs) == 0 {
 		return query.WriteStat{Skipped: skipped}, nil
@@ -115,18 +105,48 @@ func insertOnly(ctx context.Context, coll *mongo.Collection, batch []query.Recor
 	if err == nil {
 		return query.WriteStat{Written: len(res.InsertedIDs), Skipped: skipped}, nil
 	}
+	collisions, err := countCollisions(err)
+	if err != nil {
+		return query.WriteStat{}, err
+	}
+	return query.WriteStat{Written: len(docs) - collisions, Skipped: skipped + collisions}, nil
+}
+
+// insertDocs builds the document of each record to insert. It also counts the
+// records that it skips because their key already has a document.
+func insertDocs(batch []query.Record, existing map[string]any) ([]any, int, error) {
+	docs := make([]any, 0, len(batch))
+	skipped := 0
+	for _, r := range batch {
+		// Build the document first, so a bad value is an error even when the key exists.
+		doc, _, err := recordDocument(r, existing)
+		if err != nil {
+			return nil, 0, err
+		}
+		if _, found := existing[r.Key]; found && usesKey(r) {
+			skipped++
+			continue
+		}
+		docs = append(docs, doc)
+	}
+	return docs, skipped, nil
+}
+
+// countCollisions returns the number of duplicate-key write errors in the error
+// of an unordered insert. Any other error is returned as a wrapped failure.
+func countCollisions(err error) (int, error) {
 	var bwe mongo.BulkWriteException
 	if !errors.As(err, &bwe) {
-		return query.WriteStat{}, fmt.Errorf("mongodb insert: %w", selectionCause(err))
+		return 0, fmt.Errorf("mongodb insert: %w", selectionCause(err))
 	}
 	collisions := 0
 	for _, we := range bwe.WriteErrors {
 		if we.Code != duplicateKeyCode {
-			return query.WriteStat{}, fmt.Errorf("mongodb insert: %w", err)
+			return 0, fmt.Errorf("mongodb insert: %w", err)
 		}
 		collisions++
 	}
-	return query.WriteStat{Written: len(docs) - collisions, Skipped: skipped + collisions}, nil
+	return collisions, nil
 }
 
 // usesKey reports whether the key of the record sets the _id of its document.
@@ -384,14 +404,29 @@ func (s *Store) Delete(ctx context.Context, keys []string) (query.DeleteStat, er
 		return query.DeleteStat{}, errNoCollection
 	}
 	coll := s.db.Collection(s.collection)
+	plans, err := planDeletes(ctx, coll, keys, s.pageSize)
+	if err != nil {
+		return query.DeleteStat{}, err
+	}
+	return runDeletes(ctx, coll, plans)
+}
+
+// planDeletes resolves every chunk of keys, so no delete starts before all
+// the chunks are known to be unambiguous.
+func planDeletes(ctx context.Context, coll *mongo.Collection, keys []string, size int) ([]deletePlan, error) {
 	var plans []deletePlan
-	for chunk := range slices.Chunk(keys, s.pageSize) {
+	for chunk := range slices.Chunk(keys, size) {
 		plan, err := planDelete(ctx, coll, chunk)
 		if err != nil {
-			return query.DeleteStat{}, err
+			return nil, err
 		}
 		plans = append(plans, plan)
 	}
+	return plans, nil
+}
+
+// runDeletes runs the plans in order and sums their counts.
+func runDeletes(ctx context.Context, coll *mongo.Collection, plans []deletePlan) (query.DeleteStat, error) {
 	var stat query.DeleteStat
 	for _, plan := range plans {
 		if err := plan.run(ctx, coll, &stat); err != nil {

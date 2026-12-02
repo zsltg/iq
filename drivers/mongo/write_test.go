@@ -1,6 +1,7 @@
 package mongo
 
 import (
+	"errors"
 	"math"
 	"math/big"
 	"strings"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	"github.com/zsltg/iq/internal/numfmt"
 	"github.com/zsltg/iq/internal/query"
@@ -174,4 +176,67 @@ func plainDocument(r query.Record) (bson.M, error) {
 		id = idValue(r.Key)
 	}
 	return documentFor(r, id)
+}
+
+func TestCountCollisions(t *testing.T) {
+	dup := mongo.WriteError{Code: duplicateKeyCode}
+	other := mongo.WriteError{Code: 121}
+	plain := errors.New("plain failure")
+	tests := []struct {
+		name    string
+		err     error
+		want    int
+		wantErr bool
+	}{
+		{"two duplicates", mongo.BulkWriteException{WriteErrors: []mongo.BulkWriteError{{WriteError: dup}, {WriteError: dup}}}, 2, false},
+		{"no write error", mongo.BulkWriteException{}, 0, false},
+		{"another write error fails the batch", mongo.BulkWriteException{WriteErrors: []mongo.BulkWriteError{{WriteError: dup}, {WriteError: other}}}, 0, true},
+		{"not a bulk write error", plain, 0, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := countCollisions(tt.err)
+
+			require.Equal(t, tt.want, got)
+			if !tt.wantErr {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, "mongodb insert: ")
+			require.ErrorContains(t, err, tt.err.Error())
+		})
+	}
+}
+
+func TestInsertDocsBadValue(t *testing.T) {
+	batch := []query.Record{
+		{Key: "a", Value: map[string]any{"x": 1}},
+		{Key: "b", Value: "scalar"},
+	}
+
+	docs, skipped, err := insertDocs(batch, map[string]any{"a": "a"})
+
+	require.Error(t, err)
+	require.Nil(t, docs)
+	require.Zero(t, skipped)
+}
+
+func TestCountCollisionsKeepsCause(t *testing.T) {
+	cause := errors.New("plain failure")
+
+	_, err := countCollisions(cause)
+
+	require.ErrorIs(t, err, cause)
+}
+
+func TestCountCollisionsKeepsBulkCause(t *testing.T) {
+	var failure mongo.BulkWriteError
+	failure.Code = 121
+	cause := mongo.BulkWriteException{WriteErrors: []mongo.BulkWriteError{failure}}
+
+	_, err := countCollisions(cause)
+
+	var bwe mongo.BulkWriteException
+	require.ErrorAs(t, err, &bwe)
+	require.Equal(t, 121, bwe.WriteErrors[0].Code)
 }

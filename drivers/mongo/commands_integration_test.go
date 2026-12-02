@@ -62,24 +62,26 @@ func (r *recorder) succeeded(_ context.Context, e *event.CommandSucceededEvent) 
 // commands returns the commands sent so far, in order, except the handshake and
 // ping noise that the driver sends by itself.
 func (r *recorder) commands(name string) []sentCommand {
+	return r.matching(func(c sentCommand) bool { return c.name == name })
+}
+
+// unmarked returns the names of the commands whose context lacks the marker.
+func (r *recorder) unmarked() []string {
+	var names []string
+	for _, c := range r.matching(func(c sentCommand) bool { return !c.hasMarker }) {
+		names = append(names, c.name)
+	}
+	return names
+}
+
+// matching returns the sent commands that keep accepts, in order.
+func (r *recorder) matching(keep func(sentCommand) bool) []sentCommand {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var out []sentCommand
 	for _, c := range r.sent {
-		if c.name == name {
+		if keep(c) {
 			out = append(out, c)
-		}
-	}
-	return out
-}
-
-func (r *recorder) unmarked() []string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	var out []string
-	for _, c := range r.sent {
-		if !c.hasMarker {
-			out = append(out, c.name)
 		}
 	}
 	return out

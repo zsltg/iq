@@ -24,15 +24,15 @@ func toFilter(n predicate.Node, mode numfmt.DecimalMode) bson.M {
 		return bson.M{}
 	case predicate.Eq:
 		_, isString := t.Value.(string)
-		return widen(t, t.Path, bson.M{strings.Join(t.Path, "."): t.Value}, isString, mode)
+		return widen(t, leafTest{path: t.Path, leaf: bson.M{strings.Join(t.Path, "."): t.Value}, text: isString}, mode)
 	case predicate.Cmp:
-		return widen(t, t.Path, cmpFilter(t), false, mode)
+		return widen(t, leafTest{path: t.Path, leaf: cmpFilter(t)}, mode)
 	case predicate.Regex:
 		re := bson.M{"$regex": t.Pattern}
 		if opts := mongoOptions(t.Flags); opts != "" {
 			re["$options"] = opts
 		}
-		return widen(t, t.Path, bson.M{strings.Join(t.Path, "."): re}, true, mode)
+		return widen(t, leafTest{path: t.Path, leaf: bson.M{strings.Join(t.Path, "."): re}, text: true}, mode)
 	case predicate.Exists:
 		return bson.M{strings.Join(t.Path, "."): bson.M{"$exists": true}}
 	case predicate.Size:
@@ -88,8 +88,16 @@ var stringLike = []string{
 	"javascriptWithScope", "symbol", "dbPointer", "minKey", "maxKey", "undefined",
 }
 
-// widen returns leaf, or leaf widened to also match the types that the server
-// and jq compare differently. If text is true, leaf tests a jq string, so the
+// leafTest is the pushed test of one predicate node: the field path, the
+// server filter for it, and whether it tests a jq string.
+type leafTest struct {
+	path []string
+	leaf bson.M
+	text bool
+}
+
+// widen returns the leaf of lt, or leaf widened to also match the types that the server
+// and jq compare differently. If lt.text is true, the leaf tests a jq string, so the
 // widened leaf also matches every type in stringLike. If the decimal mode makes
 // the server and jq disagree on a Decimal128, the widened leaf also matches a
 // Decimal128 on the path. In auto and string mode, jq compares the decoded
@@ -98,17 +106,17 @@ var stringLike = []string{
 // A double decodes to a float64 in every mode, so only the decimal type needs
 // that widening. A widened leaf is a superset, not an exact test. See
 // pushdown.HidesDecimal.
-func widen(n predicate.Node, path []string, leaf bson.M, text bool, mode numfmt.DecimalMode) bson.M {
-	p := strings.Join(path, ".")
-	clauses := bson.A{leaf}
-	if text {
+func widen(n predicate.Node, lt leafTest, mode numfmt.DecimalMode) bson.M {
+	p := strings.Join(lt.path, ".")
+	clauses := bson.A{lt.leaf}
+	if lt.text {
 		clauses = append(clauses, bson.M{p: bson.M{"$type": asA(stringLike)}})
 	}
 	if pushdown.HidesDecimal(n, mode) {
 		clauses = append(clauses, bson.M{p: bson.M{"$type": "decimal"}})
 	}
 	if len(clauses) == 1 {
-		return leaf
+		return lt.leaf
 	}
 	return bson.M{"$or": clauses}
 }
@@ -143,12 +151,8 @@ func sameFieldEqs(or predicate.Or, mode numfmt.DecimalMode) (string, bson.A, boo
 	var path string
 	values := make(bson.A, 0, len(or))
 	for i, n := range or {
-		eq, ok := n.(predicate.Eq)
+		eq, ok := inEq(n, mode)
 		if !ok {
-			return "", nil, false
-		}
-		// A widened equality cannot join the $in, which has no room for the $type clause.
-		if _, isString := eq.Value.(string); isString || pushdown.HidesDecimal(eq, mode) {
 			return "", nil, false
 		}
 		p := strings.Join(eq.Path, ".")
@@ -160,6 +164,19 @@ func sameFieldEqs(or predicate.Or, mode numfmt.DecimalMode) (string, bson.A, boo
 		values = append(values, eq.Value)
 	}
 	return path, values, true
+}
+
+// inEq returns the node as an equality that can join a $in. A widened equality
+// cannot, because the $in has no room for the $type clause.
+func inEq(n predicate.Node, mode numfmt.DecimalMode) (predicate.Eq, bool) {
+	eq, ok := n.(predicate.Eq)
+	if !ok {
+		return predicate.Eq{}, false
+	}
+	if _, isString := eq.Value.(string); isString || pushdown.HidesDecimal(eq, mode) {
+		return predicate.Eq{}, false
+	}
+	return eq, true
 }
 
 // exactFilter renders an equality condition exactly (not as the array-containment
