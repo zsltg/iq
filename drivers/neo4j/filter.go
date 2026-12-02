@@ -71,7 +71,11 @@ func (b *cypherBuilder) translate(n predicate.Node) (string, bool) {
 			// property is absent rather than explicitly null, so IS NULL matches exactly.
 			return fmt.Sprintf("%s[%s] IS NULL", b.variable, prop), true
 		}
-		return fmt.Sprintf("%s[%s] = %s", b.variable, prop, b.param(t.Value)), true
+		eq := fmt.Sprintf("%s[%s] = %s", b.variable, prop, b.param(t.Value))
+		if _, isString := t.Value.(string); isString {
+			return b.widenForShownStrings(eq, prop), true
+		}
+		return eq, true
 	case predicate.Exists:
 		if !pushablePath(t.Path) {
 			return "", false
@@ -90,6 +94,19 @@ func (b *cypherBuilder) translate(n predicate.Node) (string, bool) {
 		// Cmp, Ne, NoneMatch, Size, Regex, ElemMatch, and any unknown node: do not narrow.
 		return "", false
 	}
+}
+
+// widenForShownStrings adds to a string equality every node whose property is a
+// value that iq shows as a string. These are a date, a time, a duration, a byte
+// array, and a non-finite float. Neo4j compares a string with such a value as not
+// equal, but jq sees equal text, so a plain `=` would lose the node. The check
+// `x STARTS WITH ”` is true for a string and null for every other value. That
+// makes the second branch true for each stored value that is not a string. The
+// client runs the full jq filter again and drops the extra nodes. The check works
+// on Neo4j 4 and 5. It avoids the `IS ::` type predicate of Neo4j 5.9.
+func (b *cypherBuilder) widenForShownStrings(eq, prop string) string {
+	v := b.variable
+	return fmt.Sprintf("(%s OR ((%s[%s] STARTS WITH '') IS NULL AND %s[%s] IS NOT NULL))", eq, v, prop, v, prop)
 }
 
 // andClause conjoins the children that narrow, dropping any that do not (an AND

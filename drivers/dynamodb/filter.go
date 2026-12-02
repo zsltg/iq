@@ -2,6 +2,7 @@ package dynamodb
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"maps"
 	"strconv"
@@ -112,7 +113,45 @@ func leafEq(c *builder, eq predicate.Eq) (frag, bool) {
 	if pushdown.HidesDecimalNumber(eq, c.mode) {
 		f = widenNumber(c, f, np, eq.Path[0])
 	}
+	if raw, ok := hiddenBinary(eq.Value); ok {
+		f = widenBinary(c, f, np, eq.Path[0], raw)
+	}
 	return f, true
+}
+
+// hiddenBinary reports the bytes of v when a B attribute can show as the string v.
+// A B attribute decodes to its standard base64 text. So v must be canonical base64,
+// which means it decodes and encodes back to the same text. A string like "YWJ" or
+// "YR==" is not canonical, so no B attribute shows as it.
+//
+// The empty string is canonical base64 of empty bytes. DynamoDB accepts an empty B
+// value in a request, so it is widened like any other text.
+func hiddenBinary(v any) ([]byte, bool) {
+	s, ok := v.(string)
+	if !ok {
+		return nil, false
+	}
+	raw, err := base64.StdEncoding.DecodeString(s)
+	if err != nil || base64.StdEncoding.EncodeToString(raw) != s {
+		return nil, false
+	}
+	return raw, true
+}
+
+// widenBinary widens the equality f so that it also matches the B attribute with the
+// bytes raw. The B attribute shows as a base64 string, but the server compares a B
+// value only with a B value. The extra branch is exact, so the filter stays a
+// superset of the jq matches. np is the name placeholder of the attribute.
+func widenBinary(c *builder, f frag, np, attr string, raw []byte) frag {
+	bp := fmt.Sprintf(":v%d", c.next())
+	values := map[string]types.AttributeValue{bp: &types.AttributeValueMemberB{Value: raw}}
+	maps.Copy(values, f.values)
+	return frag{
+		expr:    "(" + f.expr + " OR " + np + " = " + bp + ")",
+		display: "(" + f.display + " OR " + attr + " = ?binary)",
+		names:   f.names,
+		values:  values,
+	}
 }
 
 // widenNumber widens the equality f so that it also matches every N attribute. A

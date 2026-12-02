@@ -560,7 +560,7 @@ placeholder, so a reserved word (`name`, `status`, `size`, `year`, …) is alway
 
 | `select(...)` clause | Pushed | FilterExpression | Notes |
 | --- | :---: | --- | --- |
-| `.a == x` | ✓ | `#a = :v` | a single top-level attribute, string, number, or boolean literal |
+| `.a == x` | ✓ | `#a = :v` | a single top-level attribute, string, number, or boolean literal. iq shows a binary (`B`) value as base64. So a string literal that is valid base64 also matches the `B` value with those bytes: `(#a = :v OR #a = :b)` |
 | `.a \| has` / `has("a")` | ✓ | `attribute_exists(#a)` | key presence, exact |
 | `has("a") \| not` | ✓ | `attribute_not_exists(#a)` | key absence, exact |
 | `E1 and E2` | ✓ | `AND` of the pushable parts | drops any conjunct it cannot push (widening) |
@@ -838,7 +838,7 @@ equality literal through the column's declared type, so the comparison matches t
 
 | `select(...)` clause | Pushed | HBase filter | Notes |
 | --- | :---: | --- | --- |
-| `.cf.q == x` | ✓ | `SingleColumnValueFilter(cf, q, =, x)` | a two-segment `family.qualifier` path. The literal must encode to the column's declared type (undeclared → string) |
+| `.cf.q == x` | ✓ | `SingleColumnValueFilter(cf, q, =, x)` | a two-segment `family.qualifier` path. The literal must encode to the column's declared type (undeclared → string). iq shows the non-UTF-8 bytes of an undeclared column as base64, so a string literal that is the base64 of such bytes matches both byte forms (`FilterList(MustPassOne, …)`). A string literal on an `int`, `long`, `double`, or `bool` column is not pushed, because a cell of the wrong width shows as a string |
 | `E1 and E2` | ✓ | `FilterList(MustPassAll, …)` | drops any conjunct it cannot push (widening) |
 | `.cf.q \| has`, ranges, regex, `length`, `!=`, `or` | — | — | run client-side. Existence and `or` are not pushed because HBase has no clean superset-safe filter for them. Ranges cannot reproduce jq's cross-type ordering |
 
@@ -1150,7 +1150,7 @@ never string-built:
 
 | `select(...)` clause | Pushed | Cypher | Notes |
 | --- | :---: | --- | --- |
-| `.a == x` | ✓ | `n[$p] = $v` | equality. A `null` literal becomes `n[$p] IS NULL` (a missing property) |
+| `.a == x` | ✓ | `n[$p] = $v` | equality. A `null` literal becomes `n[$p] IS NULL` (a missing property). iq shows bytes, temporal values, durations, and a NaN or infinite float as strings. So a string literal also matches every property that is not a string: `(n[$p] = $v OR ((n[$p] STARTS WITH '') IS NULL AND n[$p] IS NOT NULL))`. The client jq pass removes the extra nodes |
 | `.a \| has` / `has("a")` | ✓ | `n[$p] IS NOT NULL` | key presence, exact |
 | `has("a") \| not` | ✓ | `n[$p] IS NULL` | key absence, exact |
 | `E1 and E2` | ✓ | `(… AND …)` | drops any conjunct it cannot push (widening) |
