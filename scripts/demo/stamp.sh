@@ -41,7 +41,6 @@ INPUTS=(
   cmd/explain.go      # the query plan the recording pauses on
   cmd/explain_stages.go # the filter stage sections of that plan
   cmd/output.go       # the JSON writer
-  cmd/gron.go         # the gron writer the recording ends on
   cmd/color.go        # every color in every frame
   cmd/errrender.go    # what an error would look like if one appeared
   cmd/source.go       # `iq add`, and the handle it echoes

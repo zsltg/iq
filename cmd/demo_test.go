@@ -53,7 +53,7 @@ func TestDemoCommandsResolve(t *testing.T) {
 	root, _ := newRootCmd()
 
 	lines := demoCommandTokens(t)
-	require.GreaterOrEqual(t, len(lines), 5, "the demo's entered command lines stopped being extracted")
+	require.GreaterOrEqual(t, len(lines), 4, "the demo's entered command lines stopped being extracted")
 
 	for _, line := range lines {
 		t.Run(line, func(t *testing.T) {

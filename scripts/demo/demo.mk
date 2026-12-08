@@ -30,8 +30,7 @@ DEMO_ROOT       ?= /tmp/iq-demo
 # the `find(<filter>)` line at 78, so no line of the plan wraps. 33 rows is the plan
 # screen exactly: the recalled command line, the 99-character log line that -v adds
 # (it wraps to 2 rows), 29 lines of plan, and the prompt below. Fewer rows push the
-# command line off the top. See basic.exp's step 4. The gron screen, 18 lines of
-# output with its typed line above and the next prompt below, fits with rows to spare.
+# command line off the top. See basic.exp's step 4.
 #
 # The render is vector, so no pixel width caps these numbers: the README and the docs
 # embed the SVG at 100% of their column and the browser scales the text, crisp at any
@@ -102,13 +101,13 @@ demo-record: build
 # One container, and only the one the demo queries: the stack is flaky under
 # contention, and the recording needs a document store, not the whole compose file.
 	docker compose up -d --wait mongo
-# seed.sh asserts the data the recording narrates (four books, two after 2015, two
-# authors matching /Martin/) and fails here if scripts/seed-mongo.sh no longer writes
+# seed.sh asserts the data the recording narrates (four books, two after 2015) and
+# fails here if scripts/seed-mongo.sh no longer writes
 # it, before a frame is recorded rather than after a plausible lie is.
 	DEMO_ROOT=$(DEMO_ROOT) scripts/demo/seed.sh
 # --window-size sizes the pty the shell and iq actually draw into. Without it
-# asciinema falls back to 80x24 (there is no tty when this runs from a script), two
-# rows short of the gron screen and unrelated to the geometry above, and every later
+# asciinema falls back to 80x24 (there is no tty when this runs from a script), short
+# of the plan screen and unrelated to the geometry above, and every later
 # stage inherits it. termsvg then takes the geometry from the cast header, never pass
 # it a size the recording was not made at.
 	. $(DEMO_ROOT)/env.sh && DEMO_COLS=$(DEMO_COLS) DEMO_ROWS=$(DEMO_ROWS) \

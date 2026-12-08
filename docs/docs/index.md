@@ -8,7 +8,7 @@ icon: lucide/package-open
 databases, and their dump files, from a single static binary. See
 [Drivers](drivers.md#drivers) for supported databases.
 
-<p align="center"><img src="assets/demo.svg" width="100%" alt="iq registers a MongoDB source, reads one document by key, filters a scan with a pushed-down predicate, explains the plan, and prints the result as gron"></p>
+<p align="center"><img src="assets/demo.svg" width="100%" alt="iq registers a MongoDB source, reads one document by key, filters a scan with a pushed-down predicate, and explains the plan"></p>
 
 ## Why iq
 

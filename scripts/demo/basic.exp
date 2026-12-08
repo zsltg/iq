@@ -1,8 +1,7 @@
 #!/usr/bin/expect -f
 #
 # One pass over iq's reason to exist: register a NoSQL source, read one key, push a
-# predicate down to the server, show the plan that proves it, and end on greppable
-# output.
+# predicate down to the server, and end on the plan that proves it.
 #
 #   make demo      # seeds the world, records this, renders docs/docs/assets/demo.svg
 #
@@ -28,8 +27,7 @@ log_user 1
 set root $env(IQ_DEMO_ROOT)
 
 # Size the pty the shell and iq draw into, from the same geometry the recorder uses.
-# Left to itself expect hands it an 80x24 screen, two rows short of the gron screen
-# and of the plan screen.
+# Left to itself expect hands it an 80x24 screen, which is short of the plan screen.
 set stty_init "rows $env(DEMO_ROWS) cols $env(DEMO_COLS)"
 
 # expect only reads the session while an `expect` command is running. Anything it has
@@ -228,18 +226,6 @@ await "object"
 await "again)"
 await "2004h"
 hold 8
-
-# 5. A regex predicate, pushed down the same way, printed as gron: one assignment
-#    statement per leaf, greppable, and reversible with ungron. Ending here leaves the
-#    last frame, the one the render holds longest and the one a README reader sees
-#    before the SVG loops, on output rather than on an empty prompt.
-forget
-type {iq '.[] | select(.author | test("Martin"))' -g}
-# `Martin` is in the line just typed, so the assertion is the author it is NOT: the
-# second match, whose year is the last line of the last screen.
-await "Robert"
-await "2008"
-hold 5
 
 # The recording finished, and every screen it narrates was the screen it claimed. Say
 # so on disk: asciinema exits 0 even when the command it recorded died (`asciinema rec
