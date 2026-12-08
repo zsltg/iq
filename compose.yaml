@@ -11,7 +11,7 @@ name: iq
 
 services:
   redis:
-    image: redis:8.12.0@sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fed
+    image: redis:8.12.1@sha256:0bcd6f821eb9c2f05eb90b2442f3dde12785a76d006f57b1c524a2ced486ff96
     container_name: iq-redis
     ports:
       - "6379:6379"
@@ -33,7 +33,7 @@ services:
   # cluster-bus-port-protected-mode is off. The bus ports are not published, so only
   # the nodes in this container can reach them.
   redis-cluster:
-    image: redis:8.12.0@sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fed
+    image: redis:8.12.1@sha256:0bcd6f821eb9c2f05eb90b2442f3dde12785a76d006f57b1c524a2ced486ff96
     container_name: iq-redis-cluster
     ports:
       - "7000:7000"
@@ -104,7 +104,7 @@ services:
       retries: 5
 
   cassandra:
-    image: cassandra:5.0.9@sha256:acd754f07c73f3a166bb477354b56ce9a05690c3e5e2aaacc1aab2afddba6436
+    image: cassandra:5.0.9@sha256:2f273c245a9252da83fae68a926036c4ed7988c69a847c7b6e73e8f802eada31
     container_name: iq-cassandra
     ports:
       - "9042:9042"
@@ -165,7 +165,7 @@ services:
       retries: 15
 
   couchbase:
-    image: couchbase:community-8.0.2@sha256:f5c848e7b2f21b9904b7dc20348c2027b58a5f32542701f6c4145c0e4e9e4a93
+    image: couchbase:community-8.0.2@sha256:9c5f54859e0802ad0eef0bdf1c56e89b26f1fdde4791579f968d418cabe4fb27
     container_name: iq-couchbase
     ports:
       # 8091-8096 are the cluster/management + service REST ports; 11210 is the KV
@@ -187,7 +187,7 @@ services:
       start_period: 20s
 
   neo4j:
-    image: neo4j:5.26.33@sha256:577eb43120e8688e62e753e962c47d30044ecaa95147ee5386c29f226b878008
+    image: neo4j:5.26.34@sha256:0bf0ec1c55ca60ea3841fe33615921909b3dd355cd77c1f37ef121fb7192cc88
     container_name: iq-neo4j
     ports:
       - "7687:7687"
@@ -205,7 +205,7 @@ services:
       start_period: 30s
 
   elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.7@sha256:8aa3b18f6a26880f4c2fa1ffb37a48213e201b0b6a1a47412c66b1f5d533de91
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.6.0@sha256:af6b869f3145a0f58406a780a6a212e50f54ab52f7eee94b402790d45858cb17
     container_name: iq-elasticsearch
     ports:
       - "9200:9200"
