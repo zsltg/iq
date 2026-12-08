@@ -1,0 +1,9 @@
+{
+  "package": "./internal/diff",
+  "slug": "internal-diff",
+  "status": "failed",
+  "fingerprint": "2829b4ebf5ee136765ab4f64e8c9e4557b785997d51f74fbb7e66cbff2222f5f",
+  "commit": "2baa221a2ca8d093c196653d0a0da1cc4d3d18ea",
+  "scannedAt": "2026-12-08T01:04:39Z",
+  "secondsPerMutant": 0.5
+}

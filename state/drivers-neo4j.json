@@ -1,0 +1,9 @@
+{
+  "package": "./drivers/neo4j",
+  "slug": "drivers-neo4j",
+  "status": "failed",
+  "fingerprint": "151e3e066aac6e24c3e1fcf507b39c4a74174ffb9cc76e1d71d0885015a177b0",
+  "commit": "2baa221a2ca8d093c196653d0a0da1cc4d3d18ea",
+  "scannedAt": "2026-12-08T01:04:39Z",
+  "secondsPerMutant": 1
+}

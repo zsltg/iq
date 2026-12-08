@@ -1,0 +1,18 @@
+{
+  "package": "./drivers/cassandra",
+  "slug": "drivers-cassandra",
+  "status": "passed",
+  "fingerprint": "bb85533ad6429c7011160c75903e8f25cb8c5be215d015b37021a02e18c1b420",
+  "commit": "2baa221a2ca8d093c196653d0a0da1cc4d3d18ea",
+  "scannedAt": "2026-12-08T01:04:39Z",
+  "secondsPerMutant": 4,
+  "summary": {
+    "totalMutantsCount": 1107,
+    "killedCount": 1032,
+    "notCoveredCount": 49,
+    "escapedCount": 21,
+    "errorCount": 0,
+    "skippedCount": 5,
+    "score": 0.98005698005698
+  }
+}

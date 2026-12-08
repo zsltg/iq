@@ -1,0 +1,18 @@
+{
+  "package": "./internal/query",
+  "slug": "internal-query",
+  "status": "passed",
+  "fingerprint": "b56a85ab72855d8a95cf6ae885f6dab41a2b5af5e48c0e9b30568dd1a7b02544",
+  "commit": "2baa221a2ca8d093c196653d0a0da1cc4d3d18ea",
+  "scannedAt": "2026-12-08T01:04:39Z",
+  "secondsPerMutant": 0.8,
+  "summary": {
+    "totalMutantsCount": 997,
+    "killedCount": 960,
+    "notCoveredCount": 23,
+    "escapedCount": 13,
+    "errorCount": 0,
+    "skippedCount": 1,
+    "score": 0.986639260020555
+  }
+}
