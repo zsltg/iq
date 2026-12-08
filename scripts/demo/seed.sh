@@ -72,8 +72,7 @@ export PS1='\$ '
 EOF
 
 # 4. assert the world the recording narrates. The GIF is a claim about this data: four
-#    books, "2" is Kleppmann's, exactly two of them published after 2015, and exactly
-#    two authors matching /Martin/ with Robert C. Martin the last of them. Reshape the
+#    books, "2" is Kleppmann's, and exactly two of them published after 2015. Reshape the
 #    dataset in scripts/seed-mongo.sh and the recording still succeeds, and the GIF
 #    shows different rows under narration that no longer describes them. Fail here,
 #    before a frame is recorded, rather than shipping a plausible lie.
@@ -100,15 +99,11 @@ seeded add -a "mongodb://localhost:27017/iq?collection=books" >/dev/null
 collection=$(seeded '.[] | "\(._id)  \(.year)  \(.title), \(.author)"')
 total=$(printf '%s\n' "$collection" | grep -c .)
 recent=$(seeded '.[] | select(.year > 2015) | .title' | grep -c . || true)
-martins=$(seeded '.[] | select(.author | test("Martin")) | .author' | grep -c . || true)
 title2=$(seeded '.["2"] | .title')
 
 [ "$total" = 4 ] || fail "the books collection now holds $total document(s), not 4"
 [ "$title2" = '"Designing Data-Intensive Applications"' ] || fail "key \"2\" is now $title2, not Kleppmann's book, which is the one the recording reads by key"
 [ "$recent" = 2 ] || fail "$recent book(s) now have year > 2015, not 2, which is the count the pushdown screen shows"
-[ "$martins" = 2 ] || fail "$martins author(s) now match /Martin/, not 2, which is the count the gron screen ends on"
-seeded '.[] | select(.author | test("Martin")) | .author' | grep -q "Robert C. Martin" \
-  || fail "no author 'Robert C. Martin', which is the row the last frame rests on"
 
 echo "seeded $DEMO_ROOT, source $DEMO_ROOT/env.sh to drive it"
 printf '%s\n' "$collection"

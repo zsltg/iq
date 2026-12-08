@@ -80,10 +80,7 @@ collection in the local MongoDB:
    filter stage sections with the compiled server filter. This is the screen the
    whole recording exists for. The plan is 29 lines and the log line wraps to 2
    rows. With the command line above them and the prompt below them, they fill
-   the 33-row terminal exactly, with no pager.
-5. `iq '.[] | select(.author | test("Martin"))' -g`, a regex predicate pushed
-   down the same way, printed as gron: one assignment per leaf, greppable,
-   reversible with `ungron`.
+   the 33-row terminal exactly, with no pager. The recording ends on this screen.
 
 ## A recording is a claim, so it is asserted
 
@@ -95,13 +92,12 @@ misinforms.
 So the demo checks its own story, in two places:
 
 - [`seed.sh`](seed.sh) asserts the data before a frame is recorded: four books,
-  `"2"` is Kleppmann's, exactly two published after 2015, exactly two authors
-  matching `/Martin/` with Robert C. Martin among them. A reshaped dataset in
+  `"2"` is Kleppmann's, exactly two published after 2015. A reshaped dataset in
   `scripts/seed-mongo.sh` fails here, with the actual collection printed beside
   the expectation.
 - `basic.exp` asserts every screen before moving on: `added` then `books` from
   `add`, `Kleppmann`, `Philosophy`, `resolved` in the log line, `streaming`,
-  `calls:`, `find):`, `object` and `again)` down the plan, then the prompt under it, `Robert` then `2008`. Every one of them is a
+  `calls:`, `find):`, `object` and `again)` down the plan, then the prompt under it. Every one of them is a
   token the screen it names actually paints, read off a real recording rather than
   guessed at, and a token that never comes aborts the run instead of being waited
   out.
@@ -141,7 +137,7 @@ Hashed, everything that paints a frame or fabricates the world in it:
 |---|---|
 | `scripts/demo/` | the recorder, its scripts and every knob in `demo.mk` |
 | `scripts/seed-mongo.sh` | the four books on screen |
-| `cmd/` `explain.go`, `explain_stages.go`, `output.go`, `gron.go`, `color.go`, `errrender.go`, `source.go` | the plan and its filter stages, the two writers, every color, and the handle `add` echoes |
+| `cmd/` `explain.go`, `explain_stages.go`, `output.go`, `color.go`, `errrender.go`, `source.go` | the plan and its filter stages, the JSON writer, every color, and the handle `add` echoes |
 | `internal/render`, `internal/jqfmt` | the JSON colorizer and the pretty-printed filter inside the plan |
 
 Excluded from those roots: `*_test.go` and `*.md` (this file included). Neither
@@ -234,7 +230,7 @@ about it:
 python3 -c 'import json,sys
 d="".join(json.loads(l)[2] for l in open(sys.argv[1]) if l.startswith("[") and json.loads(l)[1]=="o")
 [print(f"{d.count(t):4d}  {t!r}") for t in sys.argv[2:]]' \
-  /tmp/iq-demo/demo.cast added books Kleppmann Philosophy resolved streaming calls: 'find):' object 'again)' Robert 2008
+  /tmp/iq-demo/demo.cast added books Kleppmann Philosophy resolved streaming calls: 'find):' object 'again)'
 ```
 
 ## Geometry, and where the numbers come from
@@ -253,9 +249,7 @@ at README width.
   widest plan line, the `find(<filter>)` line at 78. No line of the plan wraps.
 - **33 rows** is the plan screen exactly: the recalled command line, the
   99-character log line that `-v` adds (it wraps to 2 rows), 29 lines of plan,
-  and the prompt below. Fewer rows push that command line off the top. The gron
-  screen, 18 lines of output with its typed line above and the next prompt
-  below, fits with rows to spare.
+  and the prompt below. Fewer rows push that command line off the top.
 
 The render is vector, so no pixel width caps these numbers: the README and the
 docs embed the SVG with `width="100%"` and the browser scales the text to the
