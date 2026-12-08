@@ -25,12 +25,14 @@ DEMO_ROOT       ?= /tmp/iq-demo
 
 # The recorded terminal's geometry, one source of truth: it sizes asciinema's pty,
 # expect's spawn, and (via the cast header) termsvg's canvas. Both numbers come from
-# the screens. 80 columns is the widest typed command line (`$ iq '.[] | select(.year
-# > 2015) | {title, price}' --explain -v`, 63 characters) and the widest plan line,
-# the `find(<filter>)` line at 78, so no line of the plan wraps. 33 rows is the plan
-# screen exactly: the recalled command line, the 99-character log line that -v adds
-# (it wraps to 2 rows), 29 lines of plan, and the prompt below. Fewer rows push the
-# command line off the top. See basic.exp's step 4.
+# the data screens, and neither is the plan: the plan is 49 lines of one screen, and
+# sizing the canvas to it makes the demo a tall thin band. It is paged instead, see
+# basic.exp's step 4. 80 columns is the widest typed command line (`$ iq '.[] |
+# select(.year > 2015) | {title, price}' --explain -v -C | less -R`, 76 characters)
+# and the widest plan line, the `find(<filter>)` line at 78, so nothing on screen
+# wraps but the log line that -v adds. 26 rows holds each of the three data screens
+# with its typed line above it and the prompt below, and gives the pager 25 lines a
+# page, so the plan is two pages: lines 1 to 25, then the last 25 lines.
 #
 # The render is vector, so no pixel width caps these numbers: the README and the docs
 # embed the SVG at 100% of their column and the browser scales the text, crisp at any
@@ -38,7 +40,7 @@ DEMO_ROOT       ?= /tmp/iq-demo
 # fewer columns is bigger type, at the price of wrapping the explain screen, whose
 # widest line is 78 characters.
 DEMO_COLS       ?= 80
-DEMO_ROWS       ?= 33
+DEMO_ROWS       ?= 26
 
 # One of termsvg's built-in themes. dracula, so the plan's route markers and the JSON
 # colorizer sit on a dark, saturated background rather than a black one.

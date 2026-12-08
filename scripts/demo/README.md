@@ -74,13 +74,15 @@ collection in the local MongoDB:
 3. `iq '.[] | select(.year > 2015) | {title, price}'`, a streaming scan with a
    range predicate and a projection.
 4. the same command again, recalled from history with the up arrow rather than
-   retyped, with `--explain -v` appended to it. `-v` adds the log line of the
-   resolved source and a note on each jq stage. The plan shows the annotated jq
-   stages with the projection among them, the mongo calls they become, and the
-   filter stage sections with the compiled server filter. This is the screen the
-   whole recording exists for. The plan is 29 lines and the log line wraps to 2
-   rows. With the command line above them and the prompt below them, they fill
-   the 33-row terminal exactly, with no pager. The recording ends on this screen.
+   retyped, with `--explain -v -C | less -R` appended to it. `-v` adds the log
+   line of the resolved source and a note on each jq stage. The plan shows the
+   annotated jq stages with the projection among them, the mongo calls they
+   become, and the filter stage sections with the compiled server filter. This is
+   the screen the whole recording exists for, and the one screen too tall for the
+   terminal: the plan is 49 lines in a 26-row terminal. So it goes where a person
+   sends output taller than the screen, into a pager. Page one, a Space, page two,
+   `q`. `-C` is what keeps iq's colors across the pipe, `-R` is what makes `less`
+   pass them through. The recording ends on the prompt after `q`.
 
 ## A recording is a claim, so it is asserted
 
@@ -97,7 +99,8 @@ So the demo checks its own story, in two places:
   the expectation.
 - `basic.exp` asserts every screen before moving on: `added` then `books` from
   `add`, `Kleppmann`, `Philosophy`, `resolved` in the log line, `streaming`,
-  `calls:`, `find):`, `object` and `again)` down the plan, then the prompt under it. Every one of them is a
+  `calls:` and `find):` on the pager's first page, then `object`, `again)` and
+  `END` on its second, then the prompt after `q`. Every one of them is a
   token the screen it names actually paints, read off a real recording rather than
   guessed at, and a token that never comes aborts the run instead of being waited
   out.
@@ -109,8 +112,10 @@ A third guard runs in the unit suite: `cmd/demo_test.go` parses every
 `type {iq …}` and `recall {…}` line out of `basic.exp` and resolves it against
 the real cobra tree, so a renamed flag or subcommand fails `go test` before
 anybody records an SVG that shows it. A recall resolves as the previous typed line
-with its suffix appended, which is what the shell actually runs. That is why both
-shapes are literals on one line each, braces on the same line, nothing computed.
+with its suffix appended, which is what the shell actually runs, and the test
+resolves only the head of that line, up to the first pipe outside quotes: the
+`| less -R` tail is the shell's, not iq's. That is why both shapes are literals on
+one line each, braces on the same line, nothing computed.
 
 An aborted recording must not be able to overwrite the SVG, and asciinema will
 not tell you: it exits 0 even when the command it recorded died (`asciinema rec
@@ -174,15 +179,28 @@ wrong:
   `send`, so feeding it one character at a time types at no pace at all. The
   sleep in `keystrokes` is the pace; the `-timeout 0` drain after it is what puts
   the echoed character into the recording.
-- **Fit the plan to the screen, do not page or scroll it.** The plan was once 36
-  lines into a 26-row terminal. Pacing it into the recording line by line was the
-  first answer and the wrong one: ~35 full-canvas frames that the render cannot diff
-  away, and a reader chasing a moving screen. A `less -R` pager was the second
-  answer, and it cost a pipe, `-C` to keep the colors across it, and an alternate
-  screen. The terminal now has a row for each line of the plan screen, so the plan
-  prints straight to the terminal with its colors. There is no spare row: if the plan grows by one line, the command line
-  scrolls off the top, and no assertion sees that. Check the top row of the plan
-  frame after a change to the plan.
+- **Page a screen that is taller than the terminal, do not scroll it.** The plan is
+  49 lines in a 26-row terminal. Pacing it into the recording line by line was the
+  first answer and the wrong one: a full-canvas frame per line that the render cannot
+  diff away, and a reader chasing a moving screen. A terminal tall enough for the
+  whole plan was the second answer, and it made the demo a tall thin band with empty
+  rows on every other screen. `| less -R` is what a person does with output that does
+  not fit, and it is two redraws, `await` on each. `-C` goes with it, since iq turns
+  its color writer off when stdout is not a terminal and this stdout is a pipe;
+  `less -R` then passes the escapes through. `less` is a prerequisite the way `bash`
+  is, every Linux box has it, so `demo-record` does not check for it.
+- **Assert what the second page *paints*, not what it shows.** `less` scrolls rather
+  than repainting: page two here is one screen from the end, so it stops with the last
+  line at the bottom, and the only bytes it writes are the rows that close the plan and
+  its own `(END)`. `find):` is on page one and is not in that write, so an `await` for
+  it after the Space would be answered by the buffer and assert nothing. `forget`
+  before the Space, then three tokens the page really writes (`object`, `again)`, then
+  `END`), is the whole of the rule.
+- **`-v` is on stderr, and the pipe does not carry it.** Its resolved source line goes
+  to the terminal, where `less` already has the alternate screen up, so it lands at the
+  top of that screen and the plan painting under it scrolls it off. Nothing else moves,
+  and after `q` the alternate screen takes it away with everything else the pager drew.
+  The notes that `-v` adds to the jq stages are on stdout and stay on page one.
 - **Pause with `hold`, not `sleep`.** A bare `sleep` leaves output sitting unread
   in the pty, and the recording captures a half-drawn screen. `beat` (the pause
   before Enter) is the one place a bare `sleep` is safe: `await` has just emptied
@@ -206,7 +224,8 @@ wrong:
   asserts nothing, and once a prompt is in the buffer it stops matching at all. The
   prompt is asserted as `2004h` instead, the tail of the bracketed-paste escape
   readline writes immediately before drawing it: one token, no space, and printed
-  exactly when the shell is ready for the next line.
+  exactly when the shell is ready for the next line. It is what proves `q` got out of
+  the pager, too.
 - **`recall` is `type`'s other half, not a copy of it.** Both put characters on
   the command line through `keystrokes`, one per `send` and each drained; `recall`
   only reaches the line differently, by sending the up arrow and waiting for
@@ -230,26 +249,31 @@ about it:
 python3 -c 'import json,sys
 d="".join(json.loads(l)[2] for l in open(sys.argv[1]) if l.startswith("[") and json.loads(l)[1]=="o")
 [print(f"{d.count(t):4d}  {t!r}") for t in sys.argv[2:]]' \
-  /tmp/iq-demo/demo.cast added books Kleppmann Philosophy resolved streaming calls: 'find):' object 'again)'
+  /tmp/iq-demo/demo.cast added books Kleppmann Philosophy resolved streaming calls: 'find):' object 'again)' END
 ```
 
 ## Geometry, and where the numbers come from
 
-`DEMO_COLS`/`DEMO_ROWS` (80x33) size asciinema's pty (as `--window-size 80x33`),
+`DEMO_COLS`/`DEMO_ROWS` (80x26) size asciinema's pty (as `--window-size 80x26`),
 expect's spawn, and, via the cast header, termsvg's canvas. One source of truth on
 purpose: rendering a cast at a size it was not recorded at paints a torn screen
 over stale content.
 
-**Both numbers come from the screens.** A canvas built to hold more than the tallest
-screen shrinks the type on every screen and renders a tall thin band nobody can read
-at README width.
+**Both numbers are the data screens, and neither is the plan.** The plan is 49
+lines of one screen. A canvas built to hold it whole renders a tall thin band
+nobody can read at README width, with empty rows on every other screen. So the
+plan is paged and the canvas is sized to the rest:
 
 - **80 columns** clears the widest typed command line, the recalled `$ iq '.[] |
-  select(.year > 2015) | {title, price}' --explain -v` at 63 characters, and the
-  widest plan line, the `find(<filter>)` line at 78. No line of the plan wraps.
-- **33 rows** is the plan screen exactly: the recalled command line, the
-  99-character log line that `-v` adds (it wraps to 2 rows), 29 lines of plan,
-  and the prompt below. Fewer rows push that command line off the top.
+  select(.year > 2015) | {title, price}' --explain -v -C | less -R` at 76
+  characters, and the widest plan line, the `find(<filter>)` line at 78. Nothing
+  on screen wraps but the 99-character log line that `-v` adds, and the pager
+  scrolls that line off.
+- **26 rows** holds all three data screens at once, 23 rows with the prompt under
+  them, so the screen before the plan still shows the `add` line at the top. The
+  pager gets 25 lines a page, so the 49-line plan is two pages: lines 1 to 25, then
+  the last 25 lines, which repeats line 25 at the top of page two. Move either
+  number and that break moves.
 
 The render is vector, so no pixel width caps these numbers: the README and the
 docs embed the SVG with `width="100%"` and the browser scales the text to the

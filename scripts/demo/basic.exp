@@ -1,7 +1,7 @@
 #!/usr/bin/expect -f
 #
 # One pass over iq's reason to exist: register a NoSQL source, read one key, push a
-# predicate down to the server, and end on the plan that proves it.
+# predicate down to the server, and page through the plan that proves it.
 #
 #   make demo      # seeds the world, records this, renders docs/docs/assets/demo.svg
 #
@@ -27,7 +27,8 @@ log_user 1
 set root $env(IQ_DEMO_ROOT)
 
 # Size the pty the shell and iq draw into, from the same geometry the recorder uses.
-# Left to itself expect hands it an 80x24 screen, which is short of the plan screen.
+# Left to itself expect hands it an 80x24 screen, and the pager below would break its
+# pages somewhere else.
 set stty_init "rows $env(DEMO_ROWS) cols $env(DEMO_COLS)"
 
 # expect only reads the session while an `expect` command is running. Anything it has
@@ -148,9 +149,9 @@ proc recall {suffix} {
 # Every command line entered here is also parsed by cmd/demo_test.go, which resolves it
 # against the real cobra tree, so a renamed flag fails `go test` before anybody records
 # an SVG that shows it. A recall resolves as the previous typed line with its suffix
-# appended, which is what the shell actually runs. The test resolves the whole line as
-# iq's, so a line that pipes iq into another program needs the test taught where iq's
-# part ends. Keep both shapes literal: one `type {iq ...}` or
+# appended, which is what the shell actually runs, and the test resolves the head of
+# that line, up to the first pipe outside quotes, because everything past it is the
+# shell's business rather than iq's. Keep both shapes literal: one `type {iq ...}` or
 # `recall {...}` per line, braces on the same line, nothing computed.
 
 # A bare interactive shell, no rc files and no profile, so nothing of the recorder's
@@ -202,30 +203,53 @@ hold 4
 #    the server filter section shows it, and the jq section has no conjunct left to
 #    run alone.
 #
-#    The plan is 29 lines, and the log line is 99 characters, so it wraps to 2 rows.
-#    With the recalled command line above them and the next prompt under them, that
-#    is 33 rows, the whole terminal (DEMO_ROWS in demo.mk). So the plan prints
-#    straight to the screen and needs no pager. stdout is the terminal, so iq colors
-#    it without -C. There is no spare row: if the plan grows by one line, the command
-#    line scrolls off the top, and no assertion below can see that.
+#    The plan is 49 lines, taller than the 26-row terminal (DEMO_ROWS in demo.mk), so
+#    it goes where a person sends output taller than the screen: into a pager. -C is
+#    what keeps its colors, iq turns the color writer off when stdout is not a
+#    terminal and this stdout is a pipe; less -R passes the escapes it forces on
+#    straight through. Two pages, one Space between them, and the reader is the one
+#    turning the page.
+#
+#    -v is on stderr, which is not in the pipe, so its resolved source line is written
+#    to the terminal rather than to the pager: less has the alternate screen up by
+#    then, the line lands at the top of it, and the plan painting under it scrolls it
+#    off. Measured, not assumed. The notes that -v adds to the stages are on stdout,
+#    so they stay on page one.
 forget
-recall { --explain -v}
-# The log line and the plan, asserted in order. `resolved` is in the log line that -v
-# adds, and `streaming` is in the route note of the first stage, which only -v
-# prints. Neither can be read off the recalled command line. `calls:` is the mongo
-# section's header. `find):` then matches the end of the `server filter (mongo
-# find):` header, which the ops line `find(<filter>)` cannot answer, and `object` the
-# last arm of the $type list in the fragment, which is only in the server filter
-# section. `again)` closes the header of the jq section, the last line of the plan,
-# and `2004h` is the prompt under it, for the reason `await` gives above.
+recall { --explain -v -C | less -R}
+# Page one, the top 25 lines: the source, the annotated filter, the calls it becomes,
+# and the server filter section down to the start of the $type list. Asserted in
+# order. `resolved` is in the log line that -v adds, and `streaming` is in the route
+# note of the first stage, which only -v prints. Neither can be read off the recalled
+# command line. `calls:` is the mongo section's header. `find):` then matches the end
+# of the `server filter (mongo find):` header, which the ops line `find(<filter>)`
+# cannot answer.
 await "resolved"
 await "streaming"
 await "calls:"
 await "find):"
+hold 6
+# Space pages down, and `forget` first because the assertion below is about what the
+# SECOND page paints. less scrolls rather than repainting: the page is one screen from
+# the end, so it stops with the last line at the bottom and paints only the rows that
+# close the plan, plus its own prompt. Those rows are what is asserted, in order: the
+# `object` arm of the $type list, `again)`, which closes the header of the jq section
+# and the plan, then the `(END)` less prints when there is no more to page. `object`
+# is in the annotation of the projection on page one too, which is exactly why the
+# buffer is dropped first.
+forget
+send -- " "
 await "object"
 await "again)"
+await "END"
+hold 6
+# q quits, the alternate screen goes with it, and the recalled command line is on
+# screen again with the prompt under it. The assertion is that prompt, spelled `2004h`
+# for the reason `await` gives above: if less were still up, the recording would end
+# inside the pager.
+send -- "q"
 await "2004h"
-hold 8
+hold 2
 
 # The recording finished, and every screen it narrates was the screen it claimed. Say
 # so on disk: asciinema exits 0 even when the command it recorded died (`asciinema rec
