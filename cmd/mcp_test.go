@@ -498,7 +498,11 @@ func TestMCPCrossSource(t *testing.T) {
 
 		res := callMCP(t, cs, "iq_explain", map[string]any{"filter": `source("snap"; ".[]")`})
 		require.Falsef(t, res.IsError, "explain failed: %s", contentText(res))
-		require.NoError(t, resolved.Validate(res.StructuredContent))
+		// The SDK decodes structured numbers as json.Number, which jsonschema
+		// treats as a string. structOf decodes them again as float64.
+		var instance any
+		structOf(t, res, &instance)
+		require.NoError(t, resolved.Validate(instance))
 
 		var out mcpExplainOutput
 		structOf(t, res, &out)
@@ -923,7 +927,11 @@ func TestMCPStructuredContentValidatesAgainstOutputSchema(t *testing.T) {
 
 			res := callMCP(t, cs, tc.tool, tc.args)
 			require.Falsef(t, res.IsError, "tool failed: %s", contentText(res))
-			require.NoError(t, resolved.Validate(res.StructuredContent))
+			// The SDK decodes structured numbers as json.Number, which jsonschema
+			// treats as a string. structOf decodes them again as float64.
+			var instance any
+			structOf(t, res, &instance)
+			require.NoError(t, resolved.Validate(instance))
 		})
 	}
 }
