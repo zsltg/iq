@@ -1,6 +1,6 @@
 module github.com/zsltg/iq
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/apache/arrow-go/v18 v18.9.0
