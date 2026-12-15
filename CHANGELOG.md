@@ -4,6 +4,23 @@ All notable changes to this project are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 and its commits follow [Conventional Commits](https://www.conventionalcommits.org/).
 
+## v0.43.2 - 2026-12-15
+### Bug Fixes
+- **deps:** update module github.com/neilotoole/jsoncolor to v0.11.0 (#294) (f085bbb)
+- **deps:** update module golang.org/x/tools to v0.54.0 (#293) (209f45d)
+- **deps:** update module golang.org/x/term to v0.49.0 (#292) (82e594c)
+- **deps:** update minor and patch updates (#288) (d9672f8)
+- **deps:** update test stack (#290) (bb6f301)
+- **deps:** update module github.com/quality-gates/mutago/v2 to v2.10.46 (#289) (06ddfc5)
+- **deps:** update golang.org/x/net to v0.64.0 and go to 1.27.5 (#291) (29eb37a)
+- **deps:** update test stack (#283) (162e766)
+- **deps:** update minor and patch updates (#284) (a1426f0)
+
+### Documentation
+- **demo:** page the explain plan with less again (#286) (c3e441c)
+- **demo:** remove the gron step from the end of the demo (#285) (64ccfa9)
+
+
 ## v0.43.1 - 2026-12-02
 ### Bug Fixes
 - **dynamodb,neo4j,hbase:** match native values that iq shows as strings (#281) (125b7ba)
