@@ -24,7 +24,7 @@ require (
 	github.com/lmittmann/tint v1.2.1
 	github.com/mattn/go-isatty v0.0.24
 	github.com/modelcontextprotocol/go-sdk v1.9.1
-	github.com/neilotoole/jsoncolor v0.10.1
+	github.com/neilotoole/jsoncolor v0.11.0
 	github.com/neo4j/neo4j-go-driver/v6 v6.4.0
 	github.com/opensearch-project/opensearch-go/v4 v4.8.3
 	github.com/pelletier/go-toml/v2 v2.4.3
@@ -106,7 +106,7 @@ require (
 	github.com/klauspost/cpuid/v2 v2.4.2 // indirect
 	github.com/lufia/plan9stats v0.0.0-20260330125221-c963978e514e // indirect
 	github.com/magiconair/properties v1.18.12 // indirect
-	github.com/mattn/go-colorable v0.1.15 // indirect
+	github.com/mattn/go-colorable v0.1.16 // indirect
 	github.com/mattn/go-runewidth v0.0.31 // indirect
 	github.com/mdelapenya/tlscert v0.2.0 // indirect
 	github.com/moby/docker-image-spec v1.3.1 // indirect
