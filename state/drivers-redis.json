@@ -1,0 +1,9 @@
+{
+  "package": "./drivers/redis",
+  "slug": "drivers-redis",
+  "status": "failed",
+  "fingerprint": "934d50c8c7777f434f14a484b7a47c2533475c02a3c611bafda3a7d2cd8605e9",
+  "commit": "c3e441c6a68b8639034330b2e7fa82331f150481",
+  "scannedAt": "2026-12-15T06:30:49Z",
+  "secondsPerMutant": 2.9
+}

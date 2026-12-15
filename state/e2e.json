@@ -1,0 +1,18 @@
+{
+  "package": "./e2e",
+  "slug": "e2e",
+  "status": "passed",
+  "fingerprint": "b971a7520a34bb2c2f15442305f3bad7091bbfc20e71f1ff00712251dbe33c47",
+  "commit": "c3e441c6a68b8639034330b2e7fa82331f150481",
+  "scannedAt": "2026-12-15T06:30:49Z",
+  "secondsPerMutant": null,
+  "summary": {
+    "totalMutantsCount": 0,
+    "killedCount": 0,
+    "notCoveredCount": 0,
+    "escapedCount": 0,
+    "errorCount": 0,
+    "skippedCount": 0,
+    "score": 0
+  }
+}

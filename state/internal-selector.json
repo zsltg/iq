@@ -1,0 +1,9 @@
+{
+  "package": "./internal/selector",
+  "slug": "internal-selector",
+  "status": "failed",
+  "fingerprint": "7caa7aa6a87f185d618ade1d285c64bc52ee8ef0bb0691fc68d3508dd13582e7",
+  "commit": "c3e441c6a68b8639034330b2e7fa82331f150481",
+  "scannedAt": "2026-12-15T06:30:49Z",
+  "secondsPerMutant": 0.5
+}

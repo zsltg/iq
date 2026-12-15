@@ -1,0 +1,18 @@
+{
+  "package": "./internal/neo4jenvelope",
+  "slug": "internal-neo4jenvelope",
+  "status": "passed",
+  "fingerprint": "1c44fee656fa86c62b0f4feda14ee5a1a3758047bd96520a78c7b534f474cb9d",
+  "commit": "c3e441c6a68b8639034330b2e7fa82331f150481",
+  "scannedAt": "2026-12-15T06:30:49Z",
+  "secondsPerMutant": 4.3,
+  "summary": {
+    "totalMutantsCount": 6,
+    "killedCount": 6,
+    "notCoveredCount": 0,
+    "escapedCount": 0,
+    "errorCount": 0,
+    "skippedCount": 0,
+    "score": 1.0
+  }
+}

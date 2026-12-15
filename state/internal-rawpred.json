@@ -1,0 +1,9 @@
+{
+  "package": "./internal/rawpred",
+  "slug": "internal-rawpred",
+  "status": "failed",
+  "fingerprint": "0998673bb2a6a57b0dd1fe24c320df7f2d05935e066bbb445ef8cbc0865251e2",
+  "commit": "c3e441c6a68b8639034330b2e7fa82331f150481",
+  "scannedAt": "2026-12-15T06:30:49Z",
+  "secondsPerMutant": 0.5
+}
