@@ -11,7 +11,7 @@ name: iq
 
 services:
   redis:
-    image: redis:8.12.1@sha256:0bcd6f821eb9c2f05eb90b2442f3dde12785a76d006f57b1c524a2ced486ff96
+    image: redis:8.12.2@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030
     container_name: iq-redis
     ports:
       - "6379:6379"
@@ -33,7 +33,7 @@ services:
   # cluster-bus-port-protected-mode is off. The bus ports are not published, so only
   # the nodes in this container can reach them.
   redis-cluster:
-    image: redis:8.12.1@sha256:0bcd6f821eb9c2f05eb90b2442f3dde12785a76d006f57b1c524a2ced486ff96
+    image: redis:8.12.2@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030
     container_name: iq-redis-cluster
     ports:
       - "7000:7000"
@@ -69,7 +69,7 @@ services:
   # here does not name them. Published on 6380 so it does not collide with Redis
   # on 6379.
   valkey:
-    image: valkey/valkey-bundle:9.2.0@sha256:cc210fe648eea982a9b3d76c429859ca150e2b653aa9b3cd81e58c9b49940404
+    image: valkey/valkey-bundle:9.2.2@sha256:ee2912642b84e557c1b759b0d21cfcf82f583421a5efff8eb283434d8dfc692c
     container_name: iq-valkey
     ports:
       - "6380:6379"
@@ -187,7 +187,7 @@ services:
       start_period: 20s
 
   neo4j:
-    image: neo4j:5.26.34@sha256:0bf0ec1c55ca60ea3841fe33615921909b3dd355cd77c1f37ef121fb7192cc88
+    image: neo4j:5.26.35@sha256:11840c0d05d796e092205eea604aec64d447e3f259fb7bde105d0adc14c8dd4f
     container_name: iq-neo4j
     ports:
       - "7687:7687"
