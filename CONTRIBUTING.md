@@ -11,7 +11,7 @@ the architecture) is [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Before you start
 
-- Go 1.27.2 or newer (matches `go.mod`).
+- Go 1.27.5 or newer (matches `go.mod`).
 - Docker, for the integration tests. `go test -short ./...` needs no Docker.
 - [gofumpt](https://github.com/mvdan/gofumpt),
   [goimports](https://pkg.go.dev/golang.org/x/tools/cmd/goimports) and
@@ -140,7 +140,8 @@ GoReleaser commit list. Use this format:
 - Each bullet ends with its pull request numbers, for example `(#262)` or
   `(#258, #264)`.
 - Give the new version of a module, for example "moves to v1.48.0", not the old
-  one. Give the Go toolchain as "This release is built with Go 1.27.4".
+  one. Give the Go toolchain from the `go` directive in `go.mod`, for example "This
+  release is built with Go 1.27.5".
 - Wrap the text at about 88 columns.
 - The text ends with this line, a `---` rule, and the footer:
   `The full list is in [CHANGELOG.md](https://github.com/zsltg/iq/blob/main/CHANGELOG.md).`
