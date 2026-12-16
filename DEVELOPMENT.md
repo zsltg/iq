@@ -783,10 +783,13 @@ commit, so one entry exists for each set of dependencies. When no entry matches,
 OS and architecture (the restore key `go-<OS>-<architecture>-`) and compiles the
 rest.
 
-The cache has one entry for each runner OS. The Linux entry holds the variants
-and the shared tools. The macOS and Windows entries hold the no-cgo build and the
-plain test compile. The action has an input `restore`, which is `'true'` by
-default. A job that sets `restore: 'false'` installs Go and skips the restore.
+The `go-cache` job builds the Linux entry only. It holds the variants and the
+shared tools. The job builds no macOS or Windows entry, because GitHub often
+finds no macOS runner and cancels the job after about 15 minutes, and a cancelled
+job fails the run even with `continue-on-error`. The macOS and Windows legs of
+`test` restore the newest older entry of their runner if one exists, and compile
+the rest. If no entry exists, they compile everything. The action has an input
+`restore`, which is `'true'` by default. A job that sets `restore: 'false'` installs Go and skips the restore.
 Then the output `cache-hit` is empty. The jobs `capabilities`, `workflows` and
 `secrets` set it, because they compile no iq package and the restore costs more
 than the tool compile that it saves. The script `scripts/capabilities.sh` skips itself unless `go.mod` or `go.sum`
@@ -796,25 +799,24 @@ which the cache warms, but the compile is shorter than the restore.
 The `go-cache` job is the only job that saves. It runs on a push to `main`, and on
 a pull request that is not a draft when the diff changes `scripts/ci-warm-cache.sh`
 or `.github/actions/` (the `cache` output of `changes`). The script holds the build
-commands of both legs. A change to `go.mod`, `go.sum` or the tool versions changes
+commands. A change to `go.mod`, `go.sum` or the tool versions changes
 the key but not the steps, so it does not start the job. The next push to `main`
-builds the new entry. On a push, it saves one
-entry for each runner when the exact key does not exist. On a pull request, it
+builds the new entry. On a push, it saves the Linux
+entry when the exact key does not exist. On a pull request, it
 builds and saves nothing, so a mistake in a build step fails the pull request and not
 `main`. It looks up the exact key only and never restores the fallback entry,
 because that entry would carry every old module version into the new one, and Go
-never trims the module cache. The Linux leg (`bash scripts/ci-warm-cache.sh linux`) builds the variants that the jobs
+never trims the module cache. The job (`bash scripts/ci-warm-cache.sh`) builds the variants that the jobs
 use: `go build`, `CGO_ENABLED=0 go build -trimpath`, and the test binaries of a
 plain build, of `-race` and of `-covermode=atomic -coverpkg=./...`. It also runs
 each fuzz target for one iteration, and compiles `golangci-lint`, `govulncheck`,
 `deadcode` and `actionlint` with `go install`, with no run, because a tool can
 call a host that the job blocks. It does not compile `syft`, `osv-scanner` and
 `betterleaks`. The jobs `sbom`, `osv` and `secrets` compile them, because these tools
-bring a large module graph that every Linux job would download. The macOS and
-Windows legs of `go-cache` (`bash scripts/ci-warm-cache.sh other`) run `go build -trimpath` and the plain test compile
-with no cgo. The `test` job sets `CGO_ENABLED=1` on Linux and `0` on macOS and
-Windows, and builds with `-trimpath` there. These legs use the cached objects, and
-the build is the only per-change build of those targets, because `cross` is gone.
+bring a large module graph that every Linux job would download. The `test` job
+sets `CGO_ENABLED=1` on Linux and `0` on macOS and Windows, and builds with
+`-trimpath` there, as the old macOS and Windows entries did. That build is the
+only per-change build of those targets, because `cross` is gone.
 `release-snapshot` gets no gain from the
 cache, because goreleaser builds targets that the cache does not hold. The old
 `setup-go-*` entries expire after seven days without a use. A maintainer can

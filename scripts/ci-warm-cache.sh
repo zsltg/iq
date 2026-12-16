@@ -4,14 +4,12 @@
 # script or the shared action starts that job, so the pull request tests the
 # build steps before they reach main.
 #
-#   bash scripts/ci-warm-cache.sh linux
-#   bash scripts/ci-warm-cache.sh other
+#   bash scripts/ci-warm-cache.sh
 #
-# The mode linux compiles every variant that the Linux jobs build and the tools
-# that more than one job runs. It runs none of them: a tool can call the network
-# when it starts, and the host list of the go-cache job blocks that. The mode
-# other (macOS and Windows) runs the build without cgo and the plain test
-# compile, as the test job does on those systems.
+# The script builds the Linux cache only. It compiles every variant that the
+# Linux jobs build and the tools that more than one job runs. It runs none of
+# them: a tool can call the network when it starts, and the host list of the
+# go-cache job blocks that.
 #
 # The cache key hashes this script. Go's build cache is content-addressed, so if
 # the build flags of a job stop matching these commands, that job misses the
@@ -20,15 +18,6 @@
 # RUNNER_TEMP holds the test binaries. A local run uses a temporary directory.
 set -euo pipefail
 
-mode=${1:-}
-case "$mode" in
-  linux | other) ;;
-  *)
-    echo "usage: bash scripts/ci-warm-cache.sh linux|other" >&2
-    exit 2
-    ;;
-esac
-
 cd "$(git rev-parse --show-toplevel)"
 
 if [ -n "${RUNNER_TEMP:-}" ]; then
@@ -36,14 +25,6 @@ if [ -n "${RUNNER_TEMP:-}" ]; then
 else
   out=$(mktemp -d)
   trap 'rm -rf "$out"' EXIT
-fi
-
-if [ "$mode" = other ]; then
-  export CGO_ENABLED=0
-  go mod download
-  go build -trimpath ./...
-  go test -c -o "$out/plain/" ./...
-  exit 0
 fi
 
 go mod download
