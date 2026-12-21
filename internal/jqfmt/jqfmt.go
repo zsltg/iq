@@ -520,7 +520,10 @@ func stringLiteral(q *gojq.Query) (string, bool) {
 // plainString reports the value of s when s is a plain string literal. A format
 // (`@text "a"`) or an interpolation makes it computed, and ok is false.
 func plainString(s *gojq.String) (string, bool) {
-	if s == nil || s.Format != "" || s.Queries != nil {
+	if s == nil || s.Format != "" {
+		return "", false
+	}
+	if s.Queries != nil {
 		return "", false
 	}
 	return s.Str, true
