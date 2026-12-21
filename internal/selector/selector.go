@@ -171,8 +171,8 @@ func (e *extractor) visitIndex(idx *gojq.Index) {
 	switch {
 	case idx.Name != "":
 		e.add(idx.Name)
-	case idx.Str != nil && idx.Str.Format == "" && len(idx.Str.Queries) == 0:
-		e.add(idx.Str.Str)
+	case idx.Str != nil:
+		e.addString(idx.Str)
 	case idx.Start != nil:
 		e.visitSubscript(idx)
 	default:
@@ -204,13 +204,29 @@ func constString(q *gojq.Query) (string, bool) {
 	if len(q.FuncDefs) != 0 || len(t.SuffixList) != 0 {
 		return "", false
 	}
-	if t.Type != gojq.TermTypeString || t.Str == nil {
+	if t.Type != gojq.TermTypeString {
 		return "", false
 	}
-	if t.Str.Format != "" || len(t.Str.Queries) != 0 {
+	return plainString(t.Str)
+}
+
+// plainString reports the value of s when s is a plain string literal. A format
+// (`@text "a"`) or an interpolation makes it computed, and ok is false.
+func plainString(s *gojq.String) (string, bool) {
+	if s == nil || s.Format != "" || len(s.Queries) != 0 {
 		return "", false
 	}
-	return t.Str.Str, true
+	return s.Str, true
+}
+
+// addString records the key that s names when s is a plain string literal. Any
+// other string forces a scan.
+func (e *extractor) addString(s *gojq.String) {
+	if key, ok := plainString(s); ok {
+		e.add(key)
+		return
+	}
+	e.scan = true
 }
 
 // visitObject walks an object constructor. Its values, and any computed keys,
@@ -245,8 +261,8 @@ func (e *extractor) visitShorthand(kv *gojq.ObjectKeyVal) {
 			return
 		}
 		e.add(kv.Key)
-	case kv.KeyString != nil && kv.KeyString.Format == "" && len(kv.KeyString.Queries) == 0:
-		e.add(kv.KeyString.Str)
+	case kv.KeyString != nil:
+		e.addString(kv.KeyString)
 	default:
 		e.scan = true
 	}

@@ -443,7 +443,14 @@ func TestStringTermWithNoPayload(t *testing.T) {
 	// The parser always fills Str on a string term. A term with no payload is
 	// colored and described as a plain string.
 	require.Equal(t, roleString, stringRole(nil))
-	require.Empty(t, describeString(nil))
+	require.Empty(t, describeFormat(&gojq.Term{Type: gojq.TermTypeString}))
+	// The parser never sets Str on a bare format term. A term carrying both keeps
+	// its own format.
+	require.Equal(t, "apply @csv", describeFormat(&gojq.Term{
+		Type:   gojq.TermTypeFormat,
+		Format: "@csv",
+		Str:    &gojq.String{Str: "x"},
+	}))
 }
 
 func TestExplainPeelsLeadingDeclarations(t *testing.T) {
