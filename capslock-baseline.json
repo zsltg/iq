@@ -54,7 +54,7 @@
       "capabilityName": "FILES",
       "capability": "CAPABILITY_FILES",
       "packageDir": "github.com/zsltg/iq/drivers/file",
-      "capabilityType": "CAPABILITY_TYPE_TRANSITIVE"
+      "capabilityType": "CAPABILITY_TYPE_DIRECT"
     },
     {
       "packageName": "hbase",
@@ -674,14 +674,14 @@
     },
     {
       "packageName": "cassandra",
-      "capabilityName": "MODIFY_SYSTEM_STATE/ENV",
+      "capabilityName": "MODIFY_SYSTEM_STATE/SIGNALS",
       "capability": "CAPABILITY_MODIFY_SYSTEM_STATE",
       "packageDir": "github.com/zsltg/iq/drivers/cassandra",
       "capabilityType": "CAPABILITY_TYPE_TRANSITIVE"
     },
     {
       "packageName": "cassandra",
-      "capabilityName": "MODIFY_SYSTEM_STATE/SIGNALS",
+      "capabilityName": "MODIFY_SYSTEM_STATE/ENV",
       "capability": "CAPABILITY_MODIFY_SYSTEM_STATE",
       "packageDir": "github.com/zsltg/iq/drivers/cassandra",
       "capabilityType": "CAPABILITY_TYPE_TRANSITIVE"
@@ -716,14 +716,14 @@
     },
     {
       "packageName": "dynamodb",
-      "capabilityName": "MODIFY_SYSTEM_STATE/SIGNALS",
+      "capabilityName": "MODIFY_SYSTEM_STATE/ENV",
       "capability": "CAPABILITY_MODIFY_SYSTEM_STATE",
       "packageDir": "github.com/zsltg/iq/drivers/dynamodb",
       "capabilityType": "CAPABILITY_TYPE_TRANSITIVE"
     },
     {
       "packageName": "dynamodb",
-      "capabilityName": "MODIFY_SYSTEM_STATE/ENV",
+      "capabilityName": "MODIFY_SYSTEM_STATE/SIGNALS",
       "capability": "CAPABILITY_MODIFY_SYSTEM_STATE",
       "packageDir": "github.com/zsltg/iq/drivers/dynamodb",
       "capabilityType": "CAPABILITY_TYPE_TRANSITIVE"
@@ -758,70 +758,70 @@
     },
     {
       "packageName": "hbase",
-      "capabilityName": "MODIFY_SYSTEM_STATE/ENV",
+      "capabilityName": "MODIFY_SYSTEM_STATE/SIGNALS",
       "capability": "CAPABILITY_MODIFY_SYSTEM_STATE",
       "packageDir": "github.com/zsltg/iq/drivers/hbase",
       "capabilityType": "CAPABILITY_TYPE_TRANSITIVE"
     },
     {
       "packageName": "hbase",
-      "capabilityName": "MODIFY_SYSTEM_STATE/SIGNALS",
+      "capabilityName": "MODIFY_SYSTEM_STATE/ENV",
       "capability": "CAPABILITY_MODIFY_SYSTEM_STATE",
       "packageDir": "github.com/zsltg/iq/drivers/hbase",
       "capabilityType": "CAPABILITY_TYPE_TRANSITIVE"
     },
     {
       "packageName": "mongo",
-      "capabilityName": "MODIFY_SYSTEM_STATE/ENV",
+      "capabilityName": "MODIFY_SYSTEM_STATE/SIGNALS",
       "capability": "CAPABILITY_MODIFY_SYSTEM_STATE",
       "packageDir": "github.com/zsltg/iq/drivers/mongo",
       "capabilityType": "CAPABILITY_TYPE_TRANSITIVE"
     },
     {
       "packageName": "mongo",
-      "capabilityName": "MODIFY_SYSTEM_STATE/SIGNALS",
+      "capabilityName": "MODIFY_SYSTEM_STATE/ENV",
       "capability": "CAPABILITY_MODIFY_SYSTEM_STATE",
       "packageDir": "github.com/zsltg/iq/drivers/mongo",
       "capabilityType": "CAPABILITY_TYPE_TRANSITIVE"
     },
     {
       "packageName": "neo4j",
-      "capabilityName": "MODIFY_SYSTEM_STATE/SIGNALS",
+      "capabilityName": "MODIFY_SYSTEM_STATE/ENV",
       "capability": "CAPABILITY_MODIFY_SYSTEM_STATE",
       "packageDir": "github.com/zsltg/iq/drivers/neo4j",
       "capabilityType": "CAPABILITY_TYPE_TRANSITIVE"
     },
     {
       "packageName": "neo4j",
-      "capabilityName": "MODIFY_SYSTEM_STATE/ENV",
+      "capabilityName": "MODIFY_SYSTEM_STATE/SIGNALS",
       "capability": "CAPABILITY_MODIFY_SYSTEM_STATE",
       "packageDir": "github.com/zsltg/iq/drivers/neo4j",
       "capabilityType": "CAPABILITY_TYPE_TRANSITIVE"
     },
     {
       "packageName": "redis",
-      "capabilityName": "MODIFY_SYSTEM_STATE/ENV",
+      "capabilityName": "MODIFY_SYSTEM_STATE/SIGNALS",
       "capability": "CAPABILITY_MODIFY_SYSTEM_STATE",
       "packageDir": "github.com/zsltg/iq/drivers/redis",
       "capabilityType": "CAPABILITY_TYPE_TRANSITIVE"
     },
     {
       "packageName": "redis",
-      "capabilityName": "MODIFY_SYSTEM_STATE/SIGNALS",
+      "capabilityName": "MODIFY_SYSTEM_STATE/ENV",
       "capability": "CAPABILITY_MODIFY_SYSTEM_STATE",
       "packageDir": "github.com/zsltg/iq/drivers/redis",
       "capabilityType": "CAPABILITY_TYPE_TRANSITIVE"
     },
     {
       "packageName": "diff",
-      "capabilityName": "MODIFY_SYSTEM_STATE/SIGNALS",
+      "capabilityName": "MODIFY_SYSTEM_STATE/ENV",
       "capability": "CAPABILITY_MODIFY_SYSTEM_STATE",
       "packageDir": "github.com/zsltg/iq/internal/diff",
       "capabilityType": "CAPABILITY_TYPE_TRANSITIVE"
     },
     {
       "packageName": "diff",
-      "capabilityName": "MODIFY_SYSTEM_STATE/ENV",
+      "capabilityName": "MODIFY_SYSTEM_STATE/SIGNALS",
       "capability": "CAPABILITY_MODIFY_SYSTEM_STATE",
       "packageDir": "github.com/zsltg/iq/internal/diff",
       "capabilityType": "CAPABILITY_TYPE_TRANSITIVE"
@@ -842,14 +842,14 @@
     },
     {
       "packageName": "jqtruth",
-      "capabilityName": "MODIFY_SYSTEM_STATE/ENV",
+      "capabilityName": "MODIFY_SYSTEM_STATE/SIGNALS",
       "capability": "CAPABILITY_MODIFY_SYSTEM_STATE",
       "packageDir": "github.com/zsltg/iq/internal/jqtruth",
       "capabilityType": "CAPABILITY_TYPE_TRANSITIVE"
     },
     {
       "packageName": "jqtruth",
-      "capabilityName": "MODIFY_SYSTEM_STATE/SIGNALS",
+      "capabilityName": "MODIFY_SYSTEM_STATE/ENV",
       "capability": "CAPABILITY_MODIFY_SYSTEM_STATE",
       "packageDir": "github.com/zsltg/iq/internal/jqtruth",
       "capabilityType": "CAPABILITY_TYPE_TRANSITIVE"
@@ -870,28 +870,28 @@
     },
     {
       "packageName": "parquetout",
-      "capabilityName": "MODIFY_SYSTEM_STATE/SIGNALS",
+      "capabilityName": "MODIFY_SYSTEM_STATE/ENV",
       "capability": "CAPABILITY_MODIFY_SYSTEM_STATE",
       "packageDir": "github.com/zsltg/iq/internal/parquetout",
       "capabilityType": "CAPABILITY_TYPE_TRANSITIVE"
     },
     {
       "packageName": "parquetout",
-      "capabilityName": "MODIFY_SYSTEM_STATE/ENV",
+      "capabilityName": "MODIFY_SYSTEM_STATE/SIGNALS",
       "capability": "CAPABILITY_MODIFY_SYSTEM_STATE",
       "packageDir": "github.com/zsltg/iq/internal/parquetout",
       "capabilityType": "CAPABILITY_TYPE_TRANSITIVE"
     },
     {
       "packageName": "predicate",
-      "capabilityName": "MODIFY_SYSTEM_STATE/ENV",
+      "capabilityName": "MODIFY_SYSTEM_STATE/SIGNALS",
       "capability": "CAPABILITY_MODIFY_SYSTEM_STATE",
       "packageDir": "github.com/zsltg/iq/internal/predicate",
       "capabilityType": "CAPABILITY_TYPE_TRANSITIVE"
     },
     {
       "packageName": "predicate",
-      "capabilityName": "MODIFY_SYSTEM_STATE/SIGNALS",
+      "capabilityName": "MODIFY_SYSTEM_STATE/ENV",
       "capability": "CAPABILITY_MODIFY_SYSTEM_STATE",
       "packageDir": "github.com/zsltg/iq/internal/predicate",
       "capabilityType": "CAPABILITY_TYPE_TRANSITIVE"
@@ -912,28 +912,28 @@
     },
     {
       "packageName": "query",
-      "capabilityName": "MODIFY_SYSTEM_STATE/SIGNALS",
+      "capabilityName": "MODIFY_SYSTEM_STATE/ENV",
       "capability": "CAPABILITY_MODIFY_SYSTEM_STATE",
       "packageDir": "github.com/zsltg/iq/internal/query",
       "capabilityType": "CAPABILITY_TYPE_TRANSITIVE"
     },
     {
       "packageName": "query",
-      "capabilityName": "MODIFY_SYSTEM_STATE/ENV",
+      "capabilityName": "MODIFY_SYSTEM_STATE/SIGNALS",
       "capability": "CAPABILITY_MODIFY_SYSTEM_STATE",
       "packageDir": "github.com/zsltg/iq/internal/query",
       "capabilityType": "CAPABILITY_TYPE_TRANSITIVE"
     },
     {
       "packageName": "render",
-      "capabilityName": "MODIFY_SYSTEM_STATE/ENV",
+      "capabilityName": "MODIFY_SYSTEM_STATE/SIGNALS",
       "capability": "CAPABILITY_MODIFY_SYSTEM_STATE",
       "packageDir": "github.com/zsltg/iq/internal/render",
       "capabilityType": "CAPABILITY_TYPE_TRANSITIVE"
     },
     {
       "packageName": "render",
-      "capabilityName": "MODIFY_SYSTEM_STATE/SIGNALS",
+      "capabilityName": "MODIFY_SYSTEM_STATE/ENV",
       "capability": "CAPABILITY_MODIFY_SYSTEM_STATE",
       "packageDir": "github.com/zsltg/iq/internal/render",
       "capabilityType": "CAPABILITY_TYPE_TRANSITIVE"
@@ -1727,13 +1727,6 @@
       "capabilityName": "UNSAFE_POINTER",
       "capability": "CAPABILITY_UNSAFE_POINTER",
       "packageDir": "github.com/zsltg/iq/internal/query",
-      "capabilityType": "CAPABILITY_TYPE_TRANSITIVE"
-    },
-    {
-      "packageName": "rawpred",
-      "capabilityName": "UNSAFE_POINTER",
-      "capability": "CAPABILITY_UNSAFE_POINTER",
-      "packageDir": "github.com/zsltg/iq/internal/rawpred",
       "capabilityType": "CAPABILITY_TYPE_TRANSITIVE"
     },
     {

@@ -363,6 +363,9 @@ func TestPathOf(t *testing.T) {
 			nil,
 		},
 		{"an optional suffix has no index", func(t *testing.T) *gojq.Query { return mustParse(t, ".a?") }, nil},
+		{"a quoted field", func(t *testing.T) *gojq.Query { return mustParse(t, `."a"`) }, []string{"a"}},
+		{"a quoted field with a format", func(t *testing.T) *gojq.Query { return mustParse(t, `.@text "a"`) }, nil},
+		{"an interpolated quoted field", func(t *testing.T) *gojq.Query { return mustParse(t, `."a\(.b)"`) }, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -528,6 +531,7 @@ func TestStringLit(t *testing.T) {
 		},
 		{"a sliced string is not a literal", func(t *testing.T) *gojq.Query { return mustParse(t, `"x"[0:1]`) }, "", false},
 		{"an interpolated string is not a literal", func(t *testing.T) *gojq.Query { return mustParse(t, `"a\(.b)"`) }, "", false},
+		{"a format applied to a string is not a literal", func(t *testing.T) *gojq.Query { return mustParse(t, `@text "x"`) }, "", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -587,6 +591,7 @@ func TestLiteralOf(t *testing.T) {
 			nil, false,
 		},
 		{"an interpolated string", func(t *testing.T) *gojq.Query { return mustParse(t, `"a\(.b)"`) }, nil, false},
+		{"a format applied to a string", func(t *testing.T) *gojq.Query { return mustParse(t, `@text "x"`) }, nil, false},
 		{
 			"an unparsable number",
 			func(t *testing.T) *gojq.Query {

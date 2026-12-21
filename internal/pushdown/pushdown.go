@@ -750,8 +750,8 @@ func indexName(idx *gojq.Index) (string, bool) {
 	switch {
 	case idx.Name != "":
 		return idx.Name, true
-	case idx.Str != nil && len(idx.Str.Queries) == 0:
-		return idx.Str.Str, true
+	case idx.Str != nil:
+		return plainString(idx.Str)
 	case isKeyIndex(idx):
 		return stringLit(idx.Start)
 	default:
@@ -771,6 +771,18 @@ func isKeyIndex(idx *gojq.Index) bool {
 	return idx.Start != nil
 }
 
+// plainString reports the value of s when s is a plain string literal. A format
+// (`@text "a"`) or an interpolation makes it computed, and ok is false.
+func plainString(s *gojq.String) (string, bool) {
+	if s == nil || s.Format != "" {
+		return "", false
+	}
+	if len(s.Queries) != 0 {
+		return "", false
+	}
+	return s.Str, true
+}
+
 // maxExactInt is 2^53. Below it a float64 holds every integer exactly.
 const maxExactInt = 1 << 53
 
@@ -788,10 +800,11 @@ func literalOf(q *gojq.Query) (any, bool) {
 	case gojq.TermTypeNumber:
 		return numberLiteral(t.Number)
 	case gojq.TermTypeString:
-		if t.Str == nil || len(t.Str.Queries) != 0 {
+		s, ok := plainString(t.Str)
+		if !ok {
 			return nil, false
 		}
-		return t.Str.Str, true
+		return s, true
 	case gojq.TermTypeTrue:
 		return true, true
 	case gojq.TermTypeFalse:

@@ -240,7 +240,7 @@ func (p *printer) leafTerm(t *gojq.Term) {
 	case gojq.TermTypeNumber:
 		p.tok(roleNumber, t.String())
 	case gojq.TermTypeString:
-		p.tok(roleString, t.String())
+		p.tok(stringRole(t.Str), t.String())
 	case gojq.TermTypeNull, gojq.TermTypeTrue, gojq.TermTypeFalse:
 		p.tok(roleLit, t.String())
 	case gojq.TermTypeFormat:
@@ -252,6 +252,16 @@ func (p *printer) leafTerm(t *gojq.Term) {
 	default:
 		p.b.WriteString(t.String())
 	}
+}
+
+// stringRole colors a string term. gojq stores a format applied to a string
+// (`@csv "\(.a)"`) as a string term with Format set, and that term keeps the
+// format color.
+func stringRole(s *gojq.String) role {
+	if s != nil && s.Format != "" {
+		return roleFormat
+	}
+	return roleString
 }
 
 // funcCall prints a function call: name, then a `(arg; arg)` list. Each argument
@@ -504,10 +514,19 @@ func stringLiteral(q *gojq.Query) (string, bool) {
 	if t.Type != gojq.TermTypeString || len(t.SuffixList) != 0 {
 		return "", false
 	}
-	if t.Str == nil || t.Str.Queries != nil {
+	return plainString(t.Str)
+}
+
+// plainString reports the value of s when s is a plain string literal. A format
+// (`@text "a"`) or an interpolation makes it computed, and ok is false.
+func plainString(s *gojq.String) (string, bool) {
+	if s == nil || s.Format != "" {
 		return "", false
 	}
-	return t.Str.Str, true
+	if s.Queries != nil {
+		return "", false
+	}
+	return s.Str, true
 }
 
 // termNeedsBreak reports whether a term has internal structure worth breaking onto
@@ -735,13 +754,27 @@ func describeTerm(t *gojq.Term) string {
 		return "accumulate over " + inlineArg(t.Reduce.Query)
 	case gojq.TermTypeForeach:
 		return "accumulate over " + inlineArg(t.Foreach.Query)
-	case gojq.TermTypeFormat:
-		return "apply " + t.Format
+	case gojq.TermTypeFormat, gojq.TermTypeString:
+		return describeFormat(t)
 	case gojq.TermTypeQuery:
 		return describe(t.Query)
 	default:
 		return ""
 	}
+}
+
+// describeFormat describes a bare format (`@csv`) or a format applied to a string
+// (`@csv "\(.a)"`). gojq stores the second form as a string term with Format set.
+// A plain string literal carries no note.
+func describeFormat(t *gojq.Term) string {
+	format := t.Format
+	if format == "" && t.Str != nil {
+		format = t.Str.Format
+	}
+	if format == "" {
+		return ""
+	}
+	return "apply " + format
 }
 
 // describePath describes an identity/index/recurse path by its rendered form: the
@@ -770,10 +803,12 @@ func describeObject(o *gojq.Object) string {
 		switch {
 		case kv.Key != "":
 			keys = append(keys, strings.TrimPrefix(kv.Key, "$"))
-		case kv.KeyString != nil && kv.KeyString.Queries == nil:
-			keys = append(keys, kv.KeyString.Str)
 		default:
-			return "build an object"
+			key, ok := plainString(kv.KeyString)
+			if !ok {
+				return "build an object"
+			}
+			keys = append(keys, key)
 		}
 	}
 	if len(keys) == 0 {

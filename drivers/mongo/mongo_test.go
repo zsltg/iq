@@ -997,7 +997,8 @@ func TestCommandMonitorSkipsHandshakeCommands(t *testing.T) {
 // TestCompileKeepsInt64BeyondFloat64Precision pins that a literal at or above 2^53
 // is not pushed. A pushed float64 literal 9007199254740993 would become
 // 9007199254740992, and the server would drop the int64 document that holds
-// 9007199254740993.
+// 9007199254740993. jq compares a large integer and a float exactly (gojq v0.12.21
+// and later), so the float 9007199254740992 does not match.
 func TestCompileKeepsInt64BeyondFloat64Precision(t *testing.T) {
 	store := openIntegration(t, "bigint_docs")
 	seedDocs(t, store, []any{
@@ -1010,6 +1011,6 @@ func TestCompileKeepsInt64BeyondFloat64Precision(t *testing.T) {
 	const filter = ".[] | select(.n == 9007199254740993) | ._id"
 	plain := runIDs(t, eng, filter, query.RunOptions{})
 	pushed := runIDs(t, eng, filter, query.RunOptions{Compile: true})
-	require.ElementsMatch(t, []any{"dbl_992", "i64_993"}, plain)
+	require.ElementsMatch(t, []any{"i64_993"}, plain)
 	require.ElementsMatch(t, plain, pushed, "the pushed run must keep every document that jq matches")
 }
