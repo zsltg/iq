@@ -16,7 +16,7 @@ cd "$(git rev-parse --show-toplevel)" || exit 1
 . scripts/tool-versions.env
 govulncheck() { go run "golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION" "$@"; }
 osv-scanner() { go run "github.com/google/osv-scanner/v2/cmd/osv-scanner@$OSV_SCANNER_VERSION" "$@"; }
-betterleaks() { go run "github.com/betterleaks/betterleaks@$BETTERLEAKS_VERSION" "$@"; }
+betterleaks() { go run "github.com/betterleaks/betterleaks/v2@$BETTERLEAKS_VERSION" "$@"; }
 
 command -v uvx >/dev/null 2>&1 || { echo "security: uvx not found; install uv" >&2; exit 1; }
 
@@ -48,10 +48,12 @@ bash scripts/third-party-licenses.sh || { echo "security: the third-party licens
 rm -rf third-party-licenses
 
 step "betterleaks (secrets: working tree + git history)"
-# --validation=false keeps every found secret local. Betterleaks never sends one to
-# a provider API to test it. The default is off, and the flag pins it.
-betterleaks dir . --no-banner --validation=false --config .betterleaks.toml || { echo "security: betterleaks found secrets in the working tree" >&2; fail=1; }
-betterleaks git . --no-banner --validation=false --config .betterleaks.toml || { echo "security: betterleaks found secrets in git history" >&2; fail=1; }
+# --validate=false --analyze=false keeps every found secret local. Betterleaks never
+# sends one to a provider API to test it. The default is off, but the environment
+# variables BETTERLEAKS_VALIDATE and BETTERLEAKS_ANALYZE can turn it on. The flags
+# override them.
+betterleaks fs . --no-banner --validate=false --analyze=false --config .betterleaks.toml || { echo "security: betterleaks found secrets in the working tree" >&2; fail=1; }
+betterleaks git . --no-banner --validate=false --analyze=false --config .betterleaks.toml || { echo "security: betterleaks found secrets in git history" >&2; fail=1; }
 
 step "zizmor (GitHub Actions workflow audit)"
 uvx "zizmor==$ZIZMOR_VERSION" .github/ || { echo "security: zizmor reported workflow findings" >&2; fail=1; }
