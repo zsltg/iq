@@ -240,7 +240,7 @@ func (p *printer) leafTerm(t *gojq.Term) {
 	case gojq.TermTypeNumber:
 		p.tok(roleNumber, t.String())
 	case gojq.TermTypeString:
-		p.tok(roleString, t.String())
+		p.tok(stringRole(t.Str), t.String())
 	case gojq.TermTypeNull, gojq.TermTypeTrue, gojq.TermTypeFalse:
 		p.tok(roleLit, t.String())
 	case gojq.TermTypeFormat:
@@ -252,6 +252,16 @@ func (p *printer) leafTerm(t *gojq.Term) {
 	default:
 		p.b.WriteString(t.String())
 	}
+}
+
+// stringRole colors a string term. gojq stores a format applied to a string
+// (`@csv "\(.a)"`) as a string term with Format set, and that term keeps the
+// format color.
+func stringRole(s *gojq.String) role {
+	if s != nil && s.Format != "" {
+		return roleFormat
+	}
+	return roleString
 }
 
 // funcCall prints a function call: name, then a `(arg; arg)` list. Each argument
@@ -504,7 +514,7 @@ func stringLiteral(q *gojq.Query) (string, bool) {
 	if t.Type != gojq.TermTypeString || len(t.SuffixList) != 0 {
 		return "", false
 	}
-	if t.Str == nil || t.Str.Queries != nil {
+	if t.Str == nil || t.Str.Format != "" || t.Str.Queries != nil {
 		return "", false
 	}
 	return t.Str.Str, true
@@ -737,11 +747,23 @@ func describeTerm(t *gojq.Term) string {
 		return "accumulate over " + inlineArg(t.Foreach.Query)
 	case gojq.TermTypeFormat:
 		return "apply " + t.Format
+	case gojq.TermTypeString:
+		return describeString(t.Str)
 	case gojq.TermTypeQuery:
 		return describe(t.Query)
 	default:
 		return ""
 	}
+}
+
+// describeString describes a string term. A format applied to a string
+// (`@csv "\(.a)"`) is described like a bare format. A plain string literal carries
+// no note.
+func describeString(s *gojq.String) string {
+	if s == nil || s.Format == "" {
+		return ""
+	}
+	return "apply " + s.Format
 }
 
 // describePath describes an identity/index/recurse path by its rendered form: the
@@ -770,7 +792,7 @@ func describeObject(o *gojq.Object) string {
 		switch {
 		case kv.Key != "":
 			keys = append(keys, strings.TrimPrefix(kv.Key, "$"))
-		case kv.KeyString != nil && kv.KeyString.Queries == nil:
+		case kv.KeyString != nil && kv.KeyString.Format == "" && kv.KeyString.Queries == nil:
 			keys = append(keys, kv.KeyString.Str)
 		default:
 			return "build an object"

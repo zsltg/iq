@@ -171,7 +171,7 @@ func (e *extractor) visitIndex(idx *gojq.Index) {
 	switch {
 	case idx.Name != "":
 		e.add(idx.Name)
-	case idx.Str != nil && len(idx.Str.Queries) == 0:
+	case idx.Str != nil && idx.Str.Format == "" && len(idx.Str.Queries) == 0:
 		e.add(idx.Str.Str)
 	case idx.Start != nil:
 		e.visitSubscript(idx)
@@ -207,7 +207,7 @@ func constString(q *gojq.Query) (string, bool) {
 	if t.Type != gojq.TermTypeString || t.Str == nil {
 		return "", false
 	}
-	if len(t.Str.Queries) != 0 {
+	if t.Str.Format != "" || len(t.Str.Queries) != 0 {
 		return "", false
 	}
 	return t.Str.Str, true
@@ -245,7 +245,7 @@ func (e *extractor) visitShorthand(kv *gojq.ObjectKeyVal) {
 			return
 		}
 		e.add(kv.Key)
-	case kv.KeyString != nil && len(kv.KeyString.Queries) == 0:
+	case kv.KeyString != nil && kv.KeyString.Format == "" && len(kv.KeyString.Queries) == 0:
 		e.add(kv.KeyString.Str)
 	default:
 		e.scan = true

@@ -74,6 +74,10 @@ func TestKeysScan(t *testing.T) {
 		{"bracketed operator expression", `.["a" + "b"]`, false},
 		{"bracketed string carrying a func def", `.[def f: .; "book:1"]`, false},
 		{"bracketed format string", `.[@text "book:1"]`, false},
+		{"quoted field with a format", `.@text "book:1"`, false},
+		{"interpolated quoted field", `."\(.x)"`, false},
+		{"object shorthand with a format string", `{@text "book:1"}`, false},
+		{"object shorthand with an interpolated string", `{"\(.x)"}`, false},
 		{"bracketed string with a suffix", `.["book:1"?]`, false},
 		{"variable index", ".[$k]", false},
 		{"computed index", ".[.a]", false},
@@ -140,6 +144,16 @@ func TestKeysMalformedAST(t *testing.T) {
 			// A nil root is a scan, and a nil query names nothing to stream.
 			name:     "nil query",
 			query:    nil,
+			wantScan: true,
+		},
+		{
+			// The parser always sets one of KeyQuery, Key, or KeyString on an
+			// object entry. An entry with none of them names no key.
+			name: "object shorthand entry with no key",
+			query: &gojq.Query{Term: &gojq.Term{
+				Type:   gojq.TermTypeObject,
+				Object: &gojq.Object{KeyVals: []*gojq.ObjectKeyVal{{}}},
+			}},
 			wantScan: true,
 		},
 		{

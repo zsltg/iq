@@ -327,6 +327,12 @@ func TestExplain(t *testing.T) {
 		{"leading def is its own unlabeled stage", `def f: .+1; .a | f`, []string{"", "field .a", "call f"}},
 		{"has and contains", `has("k") | contains({a: 1})`, []string{`has key "k"`, "contains { a: 1 }"}},
 		{"string literal is unrecognized", `"x"`, []string{""}},
+		{"bare format", `@csv`, []string{"apply @csv"}},
+		{"format applied to a string", `@csv "\(.a)"`, []string{"apply @csv"}},
+		{"object with string keys", `{"a": 1, "b": 2}`, []string{"build an object (a, b)"}},
+		{"object with a computed key", `{(.k): 1}`, []string{"build an object"}},
+		{"object with an interpolated key", `{"\(.k)": 1}`, []string{"build an object"}},
+		{"object with a format string key", `{@text "a": 1}`, []string{"build an object"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -411,6 +417,33 @@ func TestExplainColoredStageText(t *testing.T) {
 			require.Equal(t, want, stages[0].Text)
 		})
 	}
+}
+
+func TestFormatColorsFormatString(t *testing.T) {
+	// A format applied to a string takes the format color, like a bare format. A
+	// plain string keeps the string color.
+	tests := []struct {
+		name, src string
+		want      role
+	}{
+		{"bare format", `@csv`, roleFormat},
+		{"format applied to a string", `@csv "\(.a)"`, roleFormat},
+		{"plain string", `"a"`, roleString},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := Format(tt.src, true)
+			require.NoError(t, err)
+			require.True(t, strings.HasPrefix(got, ansi[tt.want]), "got %q", got)
+		})
+	}
+}
+
+func TestStringTermWithNoPayload(t *testing.T) {
+	// The parser always fills Str on a string term. A term with no payload is
+	// colored and described as a plain string.
+	require.Equal(t, roleString, stringRole(nil))
+	require.Empty(t, describeString(nil))
 }
 
 func TestExplainPeelsLeadingDeclarations(t *testing.T) {

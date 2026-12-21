@@ -750,7 +750,7 @@ func indexName(idx *gojq.Index) (string, bool) {
 	switch {
 	case idx.Name != "":
 		return idx.Name, true
-	case idx.Str != nil && len(idx.Str.Queries) == 0:
+	case idx.Str != nil && idx.Str.Format == "" && len(idx.Str.Queries) == 0:
 		return idx.Str.Str, true
 	case isKeyIndex(idx):
 		return stringLit(idx.Start)
@@ -788,7 +788,7 @@ func literalOf(q *gojq.Query) (any, bool) {
 	case gojq.TermTypeNumber:
 		return numberLiteral(t.Number)
 	case gojq.TermTypeString:
-		if t.Str == nil || len(t.Str.Queries) != 0 {
+		if t.Str == nil || t.Str.Format != "" || len(t.Str.Queries) != 0 {
 			return nil, false
 		}
 		return t.Str.Str, true
