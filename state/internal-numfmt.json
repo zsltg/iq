@@ -1,0 +1,9 @@
+{
+  "package": "./internal/numfmt",
+  "slug": "internal-numfmt",
+  "status": "failed",
+  "fingerprint": "4a86b81366315fdff033e8e9f3c1fadb8d945145a9741fe40002e1466098a36f",
+  "commit": "51b0e3b5e774a4f84fc1d870885923d1e5c60b67",
+  "scannedAt": "2026-12-21T21:22:17Z",
+  "secondsPerMutant": 0.8
+}

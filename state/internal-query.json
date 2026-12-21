@@ -1,0 +1,9 @@
+{
+  "package": "./internal/query",
+  "slug": "internal-query",
+  "status": "failed",
+  "fingerprint": "2ddb2aaf9534abcb611063e41ac6fff2adc2f752333f30cd1215182093e612b8",
+  "commit": "51b0e3b5e774a4f84fc1d870885923d1e5c60b67",
+  "scannedAt": "2026-12-21T21:22:17Z",
+  "secondsPerMutant": 1.1
+}

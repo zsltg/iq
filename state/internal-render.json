@@ -1,0 +1,9 @@
+{
+  "package": "./internal/render",
+  "slug": "internal-render",
+  "status": "failed",
+  "fingerprint": "6e06fdd8a53c8bb8f921710ab5bb67690976b20fd9e6266a24265d7b860a4294",
+  "commit": "51b0e3b5e774a4f84fc1d870885923d1e5c60b67",
+  "scannedAt": "2026-12-21T21:22:17Z",
+  "secondsPerMutant": 1.4
+}
