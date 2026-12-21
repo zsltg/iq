@@ -11,7 +11,7 @@ name: iq
 
 services:
   redis:
-    image: redis:8.12.2@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030
+    image: redis:8.12.2@sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a
     container_name: iq-redis
     ports:
       - "6379:6379"
@@ -33,7 +33,7 @@ services:
   # cluster-bus-port-protected-mode is off. The bus ports are not published, so only
   # the nodes in this container can reach them.
   redis-cluster:
-    image: redis:8.12.2@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030
+    image: redis:8.12.2@sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a
     container_name: iq-redis-cluster
     ports:
       - "7000:7000"
@@ -165,7 +165,7 @@ services:
       retries: 15
 
   couchbase:
-    image: couchbase:community-8.0.2@sha256:9c5f54859e0802ad0eef0bdf1c56e89b26f1fdde4791579f968d418cabe4fb27
+    image: couchbase:community-8.0.2@sha256:bf950912e79995054b6db68d6db8bd7c83dba9ca1559df4bcbf29f2e5ba39336
     container_name: iq-couchbase
     ports:
       # 8091-8096 are the cluster/management + service REST ports; 11210 is the KV
@@ -228,7 +228,7 @@ services:
       start_period: 60s
 
   opensearch:
-    image: opensearchproject/opensearch:3.10.1@sha256:02358b2be62b268a404a54581184d027ac0dfa8f875be15fe4c4fa3f8884f464
+    image: opensearchproject/opensearch:3.10.1@sha256:e4376b22e50c281676aba06a35eefcb28c6481d956ac751c71f2a4551eb4a108
     container_name: iq-opensearch
     ports:
       - "9201:9200"
