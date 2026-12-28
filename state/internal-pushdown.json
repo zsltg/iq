@@ -1,0 +1,9 @@
+{
+  "package": "./internal/pushdown",
+  "slug": "internal-pushdown",
+  "status": "failed",
+  "fingerprint": "07905fb46a40b0f800f60df84138a506f18830abf759d50d3742432fd053c2fc",
+  "commit": "83a93f436caad1919dfb37a463a9567e14ad5316",
+  "scannedAt": "2026-12-28T22:19:30Z",
+  "secondsPerMutant": 0.5
+}

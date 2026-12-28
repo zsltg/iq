@@ -1,0 +1,9 @@
+{
+  "package": "./drivers/elasticsearch",
+  "slug": "drivers-elasticsearch",
+  "status": "failed",
+  "fingerprint": "9b4d714642e673dc9a8d38bc95abef26a8d26c0841b4b080f7bf161b98f0a2ba",
+  "commit": "83a93f436caad1919dfb37a463a9567e14ad5316",
+  "scannedAt": "2026-12-28T22:19:30Z",
+  "secondsPerMutant": 3.3
+}

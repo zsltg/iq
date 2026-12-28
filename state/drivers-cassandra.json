@@ -1,0 +1,9 @@
+{
+  "package": "./drivers/cassandra",
+  "slug": "drivers-cassandra",
+  "status": "failed",
+  "fingerprint": "66ac1378d3e55c4db3783fffaa3863f8da7907213c2ed0a2d28ff00b81b60742",
+  "commit": "83a93f436caad1919dfb37a463a9567e14ad5316",
+  "scannedAt": "2026-12-28T22:19:30Z",
+  "secondsPerMutant": 5.5
+}
