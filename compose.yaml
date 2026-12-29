@@ -11,7 +11,7 @@ name: iq
 
 services:
   redis:
-    image: redis:8.12.2@sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a
+    image: redis:8.12.2@sha256:1a83f8503a70bf0197c8a1dbf96a12ade5954714e9170955cc6e9159431b7a71
     container_name: iq-redis
     ports:
       - "6379:6379"
@@ -33,7 +33,7 @@ services:
   # cluster-bus-port-protected-mode is off. The bus ports are not published, so only
   # the nodes in this container can reach them.
   redis-cluster:
-    image: redis:8.12.2@sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a
+    image: redis:8.12.2@sha256:1a83f8503a70bf0197c8a1dbf96a12ade5954714e9170955cc6e9159431b7a71
     container_name: iq-redis-cluster
     ports:
       - "7000:7000"
@@ -104,7 +104,7 @@ services:
       retries: 5
 
   cassandra:
-    image: cassandra:5.0.9@sha256:2f273c245a9252da83fae68a926036c4ed7988c69a847c7b6e73e8f802eada31
+    image: cassandra:5.0.9@sha256:f65a731d1f9cb554205ef5af05ee62b7607076b4b63e4606f52319e84b53db6f
     container_name: iq-cassandra
     ports:
       - "9042:9042"
@@ -187,7 +187,7 @@ services:
       start_period: 20s
 
   neo4j:
-    image: neo4j:5.26.35@sha256:11840c0d05d796e092205eea604aec64d447e3f259fb7bde105d0adc14c8dd4f
+    image: neo4j:5.26.35@sha256:1d8d184679210c332c1ce719bc6b4d17dbed03ee80c419d0c10296fe6ecf3fd5
     container_name: iq-neo4j
     ports:
       - "7687:7687"
